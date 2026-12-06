@@ -1,0 +1,69 @@
+[build-system]
+requires = ["setuptools>=75.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nea"
+version = "0.1.0"
+description = "Network Engineer Agent (NEA) - Local-First AI Network Engineering Platform"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+dependencies = [
+  "pydantic>=2.10,<3",
+  "pydantic-settings>=2.7,<3",
+  "sqlalchemy>=2.0.36,<3",
+  "alembic>=1.14,<2",
+  "keyring>=25.5,<26",
+  "pyyaml>=6.0.2,<7",
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.32,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3,<9",
+  "pytest-asyncio>=0.24,<1",
+  "httpx>=0.28,<1",
+  "ruff>=0.8,<1",
+  "mypy>=1.13,<2",
+  "types-PyYAML>=6.0.12",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["configs*", "core*", "database*", "security*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-ra"
+markers = [
+  "unit: fast isolated unit tests",
+  "integration: multi-module integration tests using local SQLite or mocks",
+  "security: security boundary, redaction, and approval enforcement tests",
+  "simulation: GNS3 or EVE-NG simulator verification tests",
+  "physical_device: gated tests requiring explicitly authorized physical hardware",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+exclude = [".venv", "database/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = false
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_return_any = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+exclude = ["^\\.venv/", "^database/migrations/"]
