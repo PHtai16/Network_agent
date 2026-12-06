@@ -1,7 +1,9 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
+  ApprovalRecordDTO,
   AuditRecord,
   ConfigBackupDTO,
+  DeploymentResultDTO,
   DeviceDTO,
   HealthStatus,
   HypothesisRecord,
@@ -26,6 +28,7 @@ type WorkspaceTab =
   | "requirements"
   | "topology"
   | "configs"
+  | "approvals"
   | "skills"
   | "audit";
 
@@ -65,6 +68,8 @@ export function App() {
   const [topoFilter, setTopoFilter] = useState("all");
   const [renderedConfigs, setRenderedConfigs] = useState<RenderedConfigDTO[]>([]);
   const [configBackups, setConfigBackups] = useState<ConfigBackupDTO[]>([]);
+  const [approvals, setApprovals] = useState<ApprovalRecordDTO[]>([]);
+  const [deployments, setDeployments] = useState<DeploymentResultDTO[]>([]);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("workflows");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -102,21 +107,37 @@ export function App() {
   const loadProjectData = useCallback(async (projectId: string) => {
     setError(null);
     try {
-      const [wfs, audits, devs, sess, hyps, coms, reqs, analysis, topo, drifts, cfgs, bkps] =
-        await Promise.all([
-          neaApi.listWorkflows(projectId),
-          neaApi.listAudit(projectId),
-          neaApi.listDevices(projectId),
-          neaApi.listSessions(projectId),
-          neaApi.listHypotheses(projectId),
-          neaApi.listSerialPorts(),
-          neaApi.listRequirements(projectId),
-          neaApi.analyzeRequirements(projectId),
-          neaApi.getTopology(projectId),
-          neaApi.listDrifts(projectId),
-          neaApi.listConfigurations(projectId),
-          neaApi.listBackups(projectId),
-        ]);
+      const [
+        wfs,
+        audits,
+        devs,
+        sess,
+        hyps,
+        coms,
+        reqs,
+        analysis,
+        topo,
+        drifts,
+        cfgs,
+        bkps,
+        apprs,
+        deps,
+      ] = await Promise.all([
+        neaApi.listWorkflows(projectId),
+        neaApi.listAudit(projectId),
+        neaApi.listDevices(projectId),
+        neaApi.listSessions(projectId),
+        neaApi.listHypotheses(projectId),
+        neaApi.listSerialPorts(),
+        neaApi.listRequirements(projectId),
+        neaApi.analyzeRequirements(projectId),
+        neaApi.getTopology(projectId),
+        neaApi.listDrifts(projectId),
+        neaApi.listConfigurations(projectId),
+        neaApi.listBackups(projectId),
+        neaApi.listApprovals(projectId),
+        neaApi.listDeployments(projectId),
+      ]);
       setWorkflows(wfs);
       setAuditLogs(audits);
       setDevices(devs);
@@ -129,6 +150,8 @@ export function App() {
       setReconciliation(drifts);
       setRenderedConfigs(cfgs);
       setConfigBackups(bkps);
+      setApprovals(apprs);
+      setDeployments(deps);
       setSelectedWorkflowId((prev) =>
         prev && wfs.some((w) => w.id === prev) ? prev : wfs[0]?.id ?? null
       );
@@ -420,6 +443,13 @@ export function App() {
                 onClick={() => setActiveTab("configs")}
               >
                 Config Review ({renderedConfigs.length})
+              </button>
+              <button
+                type="button"
+                className={activeTab === "approvals" ? "active" : ""}
+                onClick={() => setActiveTab("approvals")}
+              >
+                Approvals &amp; Deploy ({approvals.length})
               </button>
               <button
                 type="button"
@@ -803,6 +833,96 @@ export function App() {
                           <span className="event-type">{b.backup_kind}</span>
                           <span>{b.device_id}</span>
                           <span className="muted">SHA: {b.sha256.slice(0, 16)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === "approvals" && (
+              <div className="workflows-layout">
+                <div className="workflows-column">
+                  <h3>Human Approval Center L0-L3 ({approvals.length})</h3>
+                  {approvals.length === 0 ? (
+                    <p className="muted">No approval requests queued yet.</p>
+                  ) : (
+                    <ul className="workflow-list">
+                      {approvals.map((appItem) => (
+                        <li key={appItem.id} className="workflow-card">
+                          <div className="workflow-top">
+                            <strong>Tier {appItem.approval_level}</strong>
+                            <span className="state-badge">{appItem.status}</span>
+                          </div>
+                          <p className="muted">
+                            Device: {appItem.device_id ?? "Project"} · Hash:{" "}
+                            {appItem.diff_hash.slice(0, 14)}
+                          </p>
+                          {appItem.status === "pending" && (
+                            <div className="transition-row">
+                              <button
+                                type="button"
+                                className="btn-chip"
+                                onClick={async () => {
+                                  if (!selectedProjectId) return;
+                                  await neaApi.decideApproval(selectedProjectId, appItem.id, {
+                                    action: "approve",
+                                  });
+                                  await loadProjectData(selectedProjectId);
+                                }}
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-chip"
+                                onClick={async () => {
+                                  if (!selectedProjectId) return;
+                                  await neaApi.decideApproval(selectedProjectId, appItem.id, {
+                                    action: "reject",
+                                  });
+                                  await loadProjectData(selectedProjectId);
+                                }}
+                              >
+                                Reject
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-chip"
+                                onClick={async () => {
+                                  if (!selectedProjectId) return;
+                                  await neaApi.decideApproval(selectedProjectId, appItem.id, {
+                                    action: "request_revision",
+                                  });
+                                  await loadProjectData(selectedProjectId);
+                                }}
+                              >
+                                Request Revision
+                              </button>
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="events-column">
+                  <h3>Deployment Runs ({deployments.length})</h3>
+                  {deployments.length === 0 ? (
+                    <p className="muted">No deployments executed yet.</p>
+                  ) : (
+                    <ul className="event-list">
+                      {deployments.map((dep) => (
+                        <li key={dep.id} className="event-item">
+                          <span className="event-type">{dep.status}</span>
+                          <strong>{dep.id.slice(0, 12)}</strong>
+                          {dep.steps.map((st) => (
+                            <span key={st.id} className="muted">
+                              #{st.sequence_order} [{st.status}] {st.result_summary}
+                            </span>
+                          ))}
                         </li>
                       ))}
                     </ul>

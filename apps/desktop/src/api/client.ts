@@ -221,6 +221,39 @@ export interface ConfigBackupDTO {
   created_at: string;
 }
 
+export interface ApprovalRecordDTO {
+  id: string;
+  project_id: string;
+  workflow_id: string;
+  device_id: string | null;
+  config_version_id: string | null;
+  approval_level: string;
+  diff_hash: string;
+  status: string;
+  approved_by: string | null;
+  approved_at: string | null;
+  invalidated_at: string | null;
+}
+
+export interface DeploymentStepDTO {
+  id: string;
+  device_id: string;
+  sequence_order: number;
+  status: string;
+  result_summary: string;
+}
+
+export interface DeploymentResultDTO {
+  id: string;
+  project_id: string;
+  workflow_id: string;
+  approval_id: string;
+  status: string;
+  steps: DeploymentStepDTO[];
+  started_at: string | null;
+  completed_at: string | null;
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     headers: {
@@ -374,4 +407,20 @@ export const neaApi = {
     requestJson<RenderedConfigDTO[]>(`/api/v1/projects/${projectId}/configurations`),
   listBackups: (projectId: string) =>
     requestJson<ConfigBackupDTO[]>(`/api/v1/projects/${projectId}/configurations/backups`),
+  listApprovals: (projectId: string) =>
+    requestJson<ApprovalRecordDTO[]>(`/api/v1/projects/${projectId}/approvals`),
+  decideApproval: (
+    projectId: string,
+    approvalId: string,
+    payload: { action: "approve" | "reject" | "request_revision"; actor?: string; reason?: string }
+  ) =>
+    requestJson<ApprovalRecordDTO>(
+      `/api/v1/projects/${projectId}/approvals/${approvalId}/decide`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
+  listDeployments: (projectId: string) =>
+    requestJson<DeploymentResultDTO[]>(`/api/v1/projects/${projectId}/deployments`),
 };

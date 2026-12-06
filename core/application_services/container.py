@@ -13,12 +13,16 @@ from sqlalchemy.orm import Session, sessionmaker
 from configs.settings import NEASettings, load_settings
 from core.application_services.contracts import WorkflowSummaryDTO
 from core.application_services.project_service import ProjectService
+from core.approval.service import ApprovalService
+from core.event_bus.bus import EventBus
 from core.logging import configure_logging
 from core.skills.registry import SkillRegistry
+from core.skills.runner import SkillRunner
 from core.workflow.engine import WorkflowService
 from database.session import create_db_engine, create_session_factory
 from drivers.base.registry import build_default_registries
 from network.configuration.service import ConfigurationEngineService
+from network.deployment.engine import DeploymentEngine
 from network.discovery.engine import MultiHopDiscoveryEngine
 from network.inventory.service import InventoryService
 from network.investigation.engine import AdaptiveInvestigationEngine
@@ -117,6 +121,28 @@ class AppContainer:
             reconciliation_engine=self.reconciliation_engine,
             redactor=self.redactor,
             audit_service=self.audit_service,
+        )
+        self.event_bus = EventBus(redactor=self.redactor)
+        self.approval_service = ApprovalService(
+            self.session_factory,
+            audit_service=self.audit_service,
+            event_bus=self.event_bus,
+        )
+        self.deployment_engine = DeploymentEngine(
+            self.session_factory,
+            approval_service=self.approval_service,
+            config_engine=self.config_engine,
+            driver_registry=self.driver_registry,
+            session_manager=self.session_manager,
+            audit_service=self.audit_service,
+            event_bus=self.event_bus,
+        )
+        self.skill_runner = SkillRunner(
+            self.session_factory,
+            skill_registry=self.skill_registry,
+            workflow_service=self.workflow_service,
+            audit_service=self.audit_service,
+            event_bus=self.event_bus,
         )
         self.recovered_workflows: list[WorkflowSummaryDTO] = []
         self._started = False

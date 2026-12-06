@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from apps.api.schemas import (
+    ApprovalDecisionBody,
     AuditRecordResponse,
     CreateWorkflowRequest,
     DeviceRegistrationBody,
@@ -22,19 +24,28 @@ from apps.api.schemas import (
     ImportRequirementBody,
     ResolveDriftBody,
     SkillSummaryResponse,
+    StartSkillRunBody,
     TopologyNodePositionBody,
     TransitionWorkflowRequest,
 )
 from configs.settings import NEASettings, load_settings
 from core.application_services import CreateProjectRequest, ProjectSummaryDTO
 from core.application_services.container import AppContainer
+from core.approval.service import (
+    ApprovalDecisionAction,
+    ApprovalRecordDTO,
+    CreateApprovalRequest,
+)
 from core.exceptions import (
+    ApprovalInvalidatedError,
+    ApprovalRequiredError,
     AuthorizationError,
     ConflictError,
     NEAError,
     NotFoundError,
     ValidationError,
 )
+from core.skills.runner import SkillRunDTO
 from core.workflow import WorkflowDetailDTO, WorkflowEventDTO
 from drivers.base.models import DeviceCapabilityProfile
 from network.configuration.models import (
@@ -42,6 +53,7 @@ from network.configuration.models import (
     ConfigRenderRequest,
     RenderedConfigDTO,
 )
+from network.deployment.engine import DeploymentResultDTO
 from network.inventory.service import DeviceDTO, DeviceRegistrationRequest, DiscoveryState
 from network.investigation.engine import HypothesisRecord
 from network.planning.models import NetworkBlueprint, NetworkPlanRequest
@@ -65,7 +77,9 @@ def _register_exception_handlers(app: FastAPI) -> None:
     status_map: dict[type[NEAError], int] = {
         NotFoundError: 404,
         ConflictError: 409,
+        ApprovalInvalidatedError: 409,
         ValidationError: 422,
+        ApprovalRequiredError: 403,
         AuthorizationError: 403,
     }
 
@@ -449,6 +463,102 @@ def create_app(
     )
     def list_project_backups(project_id: str) -> list[ConfigBackupDTO]:
         return resolved_container.config_engine.list_backups(project_id)
+
+    @app.get(
+        "/api/v1/projects/{project_id}/approvals",
+        response_model=list[ApprovalRecordDTO],
+    )
+    def list_project_approvals(project_id: str) -> list[ApprovalRecordDTO]:
+        return resolved_container.approval_service.list_approvals(project_id)
+
+    @app.post(
+        "/api/v1/projects/{project_id}/approvals",
+        response_model=ApprovalRecordDTO,
+        status_code=201,
+    )
+    def create_project_approval(
+        project_id: str,
+        payload: CreateApprovalRequest,
+    ) -> ApprovalRecordDTO:
+        return resolved_container.approval_service.request_approval(project_id, payload)
+
+    @app.post(
+        "/api/v1/projects/{project_id}/approvals/{approval_id}/decide",
+        response_model=ApprovalRecordDTO,
+    )
+    def decide_project_approval(
+        project_id: str,
+        approval_id: str,
+        payload: ApprovalDecisionBody,
+    ) -> ApprovalRecordDTO:
+        return resolved_container.approval_service.decide(
+            project_id=project_id,
+            approval_id=approval_id,
+            action=ApprovalDecisionAction(payload.action),
+            actor=payload.actor,
+            expected_diff_hash=payload.expected_diff_hash,
+            reason=payload.reason,
+        )
+
+    @app.get(
+        "/api/v1/projects/{project_id}/deployments",
+        response_model=list[DeploymentResultDTO],
+    )
+    def list_project_deployments(project_id: str) -> list[DeploymentResultDTO]:
+        return resolved_container.deployment_engine.list_deployments(project_id)
+
+    @app.post(
+        "/api/v1/projects/{project_id}/skills/{skill_id}/runs",
+        response_model=SkillRunDTO,
+        status_code=201,
+    )
+    def start_skill_run(
+        project_id: str,
+        skill_id: str,
+        payload: StartSkillRunBody,
+    ) -> SkillRunDTO:
+        return resolved_container.skill_runner.start_skill_run(
+            project_id=project_id,
+            skill_id=skill_id,
+            inputs=payload.inputs,
+        )
+
+    @app.get(
+        "/api/v1/projects/{project_id}/skill-runs",
+        response_model=list[SkillRunDTO],
+    )
+    def list_skill_runs(project_id: str) -> list[SkillRunDTO]:
+        return resolved_container.skill_runner.list_runs(project_id)
+
+    @app.websocket("/api/v1/ws/events")
+    async def stream_live_events(
+        websocket: WebSocket,
+        project_id: str | None = None,
+        replay: bool = True,
+    ) -> None:
+        await websocket.accept()
+        loop = asyncio.get_running_loop()
+        queue = resolved_container.event_bus.subscribe(loop=loop)
+        try:
+            if replay:
+                for evt in resolved_container.event_bus.recent_events(
+                    project_id=project_id, limit=50
+                ):
+                    await websocket.send_json(evt.model_dump(mode="json"))
+            while True:
+                try:
+                    evt = await asyncio.wait_for(queue.get(), timeout=0.25)
+                except TimeoutError:
+                    if websocket.client_state.name != "CONNECTED":
+                        break
+                    continue
+                if project_id and evt.project_id != project_id:
+                    continue
+                await websocket.send_json(evt.model_dump(mode="json"))
+        except WebSocketDisconnect:
+            pass
+        finally:
+            resolved_container.event_bus.unsubscribe(queue)
 
     dist_dir: Path = resolved_container.project_root / "apps" / "desktop" / "dist"
     assets_dir = dist_dir / "assets"

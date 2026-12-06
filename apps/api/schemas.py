@@ -106,3 +106,18 @@ class ResolveDriftBody(BaseModel):
     """HTTP payload for resolving or blocking a reconciliation drift item."""
 
     resolution_status: str = Field(pattern="^(open|accepted_update|blocked)$")
+
+
+class ApprovalDecisionBody(BaseModel):
+    """HTTP payload to approve, reject, or request revision on an approval ticket."""
+
+    action: str = Field(pattern="^(approve|reject|request_revision)$")
+    actor: str = Field(default="operator", min_length=1, max_length=128)
+    expected_diff_hash: str | None = None
+    reason: str = Field(default="", max_length=500)
+
+
+class StartSkillRunBody(BaseModel):
+    """HTTP payload launching a Core Skill run inside a Project."""
+
+    inputs: dict[str, Any] = Field(default_factory=dict)
