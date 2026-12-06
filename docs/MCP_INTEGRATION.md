@@ -4,7 +4,7 @@ Tai lieu nay huong dan ket noi cac External AI Clients (**Antigravity**, **Claud
 
 ## 1. Phan biet Layer 2 MCP Server vs Layer 4 MCP Client Adapter
 
-- **Layer 2 (`apps/mcp_server/server.py`)**: Chinh thuc phoi bay **9 nhom tool NEA** (`nea_list_projects` den `nea_submit_learning_candidate`, cung `nea_list_vendor_docs` va `nea_get_vendor_config_reference`) qua JSON-RPC 2.0 `stdio`. Moi loi goi di qua `MCPSecurityGuard` va `AppContainer` Application Services. **Khong bao gio** co shell tu do hay tu phe duyet L2/L3.
+- **Layer 2 (`apps/mcp_server/server.py`)**: Chinh thuc phoi bay **9 nhom tool NEA** (`nea_list_projects` den `nea_submit_learning_candidate`, cung `nea_list_vendor_docs` va `nea_get_vendor_config_reference`) va bo **Field MCP tools V2** (`nea_upsert_device`, `nea_list_com_ports`, `nea_run_show`, `nea_ssh_jump_show`, `nea_get_running_config`, `nea_triage_device`, `nea_backup_config`, `nea_list_backups`, `nea_diff_configs`, `nea_stage_config`, `nea_apply_staged_config`, `nea_stage_batch_plan`, `nea_execute_batch_plan`, `nea_rollback_or_guide`, `nea_export_report`, `nea_search_vendor_docs`, `nea_save_field_note`) qua JSON-RPC 2.0 `stdio`. Moi loi goi di qua `MCPSecurityGuard` va `AppContainer` Application Services. **Khong bao gio** co shell tu do hay tu phe duyet L2/L3.
 - **Layer 4 (`integrations/mcp_client/adapter.py`)**: Dung khi ban than NEA dong vai client goi mot MCP Server ben ngoai cho tac vu thu thap du lieu chi-doc. Neu server ngoai tat, timeout hoac loi schema, NEA tu dong quay ve internal Wave 1 `Device Driver`.
 
 ## 2. Quy tac bao mat bat buoc

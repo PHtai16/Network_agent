@@ -412,3 +412,125 @@ class ConfigurationEngineService:
                 )
                 for r in rows
             ]
+
+    def stage_dynamic_config(
+        self,
+        *,
+        project_id: str,
+        device_id: str,
+        candidate_lines: list[str],
+        current_config: str = "",
+    ) -> RenderedConfigDTO:
+        """Validate, diff, and version arbitrary AI/operator CLI lines cleanly."""
+        if not candidate_lines or not any(line.strip() for line in candidate_lines):
+            raise ValidationError("stage_dynamic_config requires non-empty candidate_lines")
+        with session_scope(self._session_factory) as db:
+            if db.get(ProjectModel, project_id) is None:
+                raise NotFoundError(f"Project not found: {project_id}")
+            device = db.get(DeviceModel, device_id)
+            if device is None or device.project_id != project_id:
+                raise NotFoundError(f"Device '{device_id}' not found in project '{project_id}'")
+            hostname = device.hostname
+            vendor = device.vendor.strip().lower()
+
+        if not self._drivers.has_driver(vendor):
+            raise ValidationError(
+                f"Vendor '{vendor}' has no implemented Wave 1 driver "
+                f"(status={VerificationStatus.NOT_IMPLEMENTED.value})."
+            )
+        driver = self._drivers.get_driver(vendor, session_manager=self._sessions)
+        syntax_res = driver.validate_vendor_syntax(candidate_lines)
+        if not syntax_res.valid:
+            raise ValidationError(
+                f"Vendor syntax validation failed for {vendor}: " + "; ".join(syntax_res.errors)
+            )
+
+        rendered_text = self._redactor.redact_text(
+            "\n".join(ln.rstrip() for ln in candidate_lines if ln.strip()) + "\n"
+        )
+        sanitized_current = self._redactor.redact_text(current_config)
+        diff_lines = list(
+            difflib.unified_diff(
+                sanitized_current.splitlines(keepends=True),
+                rendered_text.splitlines(keepends=True),
+                fromfile=f"{hostname}:running",
+                tofile=f"{hostname}:dynamic_candidate",
+            )
+        )
+        diff_text = "".join(diff_lines)
+        diff_hash = hashlib.sha256(diff_text.encode("utf-8")).hexdigest()
+
+        from network.configuration.anti_lockout import AntiLockoutAnalyzer
+
+        lockout = AntiLockoutAnalyzer().analyze(candidate_lines, vendor=vendor)
+        risk_level = (
+            ConfigRiskLevel.HIGH
+            if lockout.risk_level in {"HIGH", "CRITICAL"}
+            else ConfigRiskLevel.MEDIUM
+        )
+
+        with session_scope(self._session_factory) as db:
+            cfg_row = db.scalar(
+                select(ConfigurationModel).where(
+                    ConfigurationModel.project_id == project_id,
+                    ConfigurationModel.device_id == device_id,
+                )
+            )
+            if cfg_row is None:
+                cfg_row = ConfigurationModel(
+                    id=str(uuid.uuid4()),
+                    project_id=project_id,
+                    device_id=device_id,
+                    vendor=vendor,
+                )
+                db.add(cfg_row)
+                db.flush()
+
+            existing_versions = db.scalars(
+                select(ConfigurationVersionModel).where(
+                    ConfigurationVersionModel.configuration_id == cfg_row.id
+                )
+            ).all()
+            next_num = max((v.version_number for v in existing_versions), default=0) + 1
+            ver_row = ConfigurationVersionModel(
+                id=str(uuid.uuid4()),
+                configuration_id=cfg_row.id,
+                version_number=next_num,
+                rendered_config=rendered_text,
+                diff_text=diff_text,
+                diff_hash=diff_hash,
+                preflight_passed=True,
+            )
+            db.add(ver_row)
+            db.flush()
+            cfg_row.active_version_id = ver_row.id
+
+            prior_approvals = db.scalars(
+                select(ApprovalModel).where(
+                    ApprovalModel.project_id == project_id,
+                    ApprovalModel.device_id == device_id,
+                    ApprovalModel.status.in_(("pending", "approved")),
+                )
+            ).all()
+            for app_row in prior_approvals:
+                if app_row.diff_hash != diff_hash:
+                    app_row.status = "invalidated"
+                    app_row.invalidated_at = datetime.now(UTC)
+
+            return RenderedConfigDTO(
+                configuration_id=cfg_row.id,
+                version_id=ver_row.id,
+                project_id=project_id,
+                device_id=device_id,
+                vendor=vendor,
+                version_number=next_num,
+                rendered_config=rendered_text,
+                diff_text=diff_text,
+                diff_hash=diff_hash,
+                preflight_passed=True,
+                syntax_valid=syntax_res.valid,
+                syntax_errors=syntax_res.errors,
+                risk_level=risk_level,
+                approval_tier_required=risk_level.value,
+                created_at=ver_row.created_at,
+            )

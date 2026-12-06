@@ -34,6 +34,8 @@ from drivers.base.registry import build_default_registries
 from network.configuration.service import ConfigurationEngineService
 from network.deployment.engine import DeploymentEngine, DeploymentResultDTO
 from network.discovery.engine import MultiHopDiscoveryEngine
+from network.field import FieldOperationsService
+from network.inventory.field_inventory import FieldDeviceInventory
 from network.inventory.service import InventoryService
 from network.investigation.engine import AdaptiveInvestigationEngine
 from network.planning.service import NetworkPlanningService
@@ -120,6 +122,17 @@ class AppContainer:
         self.field_docs = FieldDocStore(
             self.project_root / "references",
             redactor=self.redactor,
+        )
+        self.field_inventory = FieldDeviceInventory(self.settings.runtime_dir / "devices.yaml")
+        self.field_ops = FieldOperationsService(
+            runtime_dir=self.settings.runtime_dir,
+            inventory=self.field_inventory,
+            vault_service=self.vault_service,
+            redactor=self.redactor,
+            driver_registry=self.driver_registry,
+            capability_registry=self.capability_registry,
+            session_manager=self.session_manager,
+            audit_service=self.audit_service,
         )
         self.investigation_engine = AdaptiveInvestigationEngine(
             self.session_factory,
