@@ -1,5 +1,6 @@
-"""Single-entry Application Services contracts shared by GUI, AI, MCP, REST, and SDK."""
+"""Single-entry Application Services contracts, container, and core implementations."""
 
+from core.application_services.container import AppContainer
 from core.application_services.contracts import (
     ApprovalDecisionRequest,
     ApprovalServiceProtocol,
@@ -14,13 +15,16 @@ from core.application_services.contracts import (
     WorkflowServiceProtocol,
     WorkflowSummaryDTO,
 )
+from core.application_services.project_service import ProjectService
 
 __all__ = [
+    "AppContainer",
     "ApprovalDecisionRequest",
     "ApprovalServiceProtocol",
     "AuditServiceProtocol",
     "CreateProjectRequest",
     "DiscoveryServiceProtocol",
+    "ProjectService",
     "ProjectServiceProtocol",
     "ProjectSummaryDTO",
     "RunSkillRequest",

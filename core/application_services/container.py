@@ -1,0 +1,93 @@
+"""Explicit dependency-injection application container for NEA local runtime."""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from configs.settings import NEASettings, load_settings
+from core.application_services.contracts import WorkflowSummaryDTO
+from core.application_services.project_service import ProjectService
+from core.logging import configure_logging
+from core.skills.registry import SkillRegistry
+from core.workflow.engine import WorkflowService
+from database.session import create_db_engine, create_session_factory
+from security.audit.audit_logger import AuditLogService
+from security.credentials.vault import CredentialBackend, CredentialVaultService
+from security.redaction.redactor import SecretRedactor
+
+logger = logging.getLogger("nea.core.container")
+
+
+class AppContainer:
+    """Explicit DI container owning database lifecycle, vault, registry, and core services."""
+
+    def __init__(
+        self,
+        settings: NEASettings | None = None,
+        *,
+        project_root: Path | None = None,
+        credential_backend: CredentialBackend | None = None,
+    ) -> None:
+        self.settings = settings or load_settings()
+        self.project_root = project_root or Path(__file__).resolve().parents[2]
+        self.redactor = SecretRedactor()
+        self.logger = configure_logging(
+            self.settings,
+            redactor=self.redactor,
+            enable_console=self.settings.env != "test",
+        )
+        self.engine: Engine = create_db_engine(self.settings.database_url)
+        self.session_factory: sessionmaker[Session] = create_session_factory(self.engine)
+        self.audit_service = AuditLogService(self.session_factory, redactor=self.redactor)
+        self.vault_service = CredentialVaultService(
+            service_name=self.settings.vault_service_name,
+            backend=credential_backend,
+            redactor=self.redactor,
+        )
+        self.skill_registry = SkillRegistry()
+        self.project_service = ProjectService(
+            self.session_factory,
+            audit_service=self.audit_service,
+            redactor=self.redactor,
+            database_url=self.settings.database_url,
+        )
+        self.workflow_service = WorkflowService(
+            self.session_factory,
+            audit_service=self.audit_service,
+            redactor=self.redactor,
+        )
+        self.recovered_workflows: list[WorkflowSummaryDTO] = []
+        self._started = False
+
+    def startup(self) -> None:
+        """Initialize runtime dirs, run Alembic migrations, load Skills, and recover workflows."""
+        if self._started:
+            return
+        self.settings.ensure_runtime_dirs()
+        self._run_migrations()
+
+        skills_dir = self.project_root / "configs" / "skills"
+        if not self.skill_registry.list_all():
+            loaded = self.skill_registry.load_directory(skills_dir)
+            logger.info("Loaded Skill manifests", extra={"context": {"count": loaded}})
+
+        self.recovered_workflows = self.workflow_service.resume_pending_workflows()
+        self._started = True
+
+    def shutdown(self) -> None:
+        """Cleanly dispose database connections and flush logger handlers."""
+        self.engine.dispose()
+        self._started = False
+
+    def _run_migrations(self) -> None:
+        alembic_ini = self.project_root / "alembic.ini"
+        cfg = Config(str(alembic_ini))
+        cfg.set_main_option("script_location", str(self.project_root / "database" / "migrations"))
+        cfg.set_main_option("sqlalchemy.url", self.settings.database_url)
+        command.upgrade(cfg, "head")

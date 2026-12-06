@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import Engine, create_engine, event
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from core.exceptions import DatabaseError
@@ -56,10 +57,11 @@ def session_scope(session_factory: sessionmaker[Session]) -> Iterator[Session]:
     try:
         yield session
         session.commit()
-    except Exception as exc:
+    except SQLAlchemyError as exc:
         session.rollback()
-        if isinstance(exc, DatabaseError):
-            raise
         raise DatabaseError(f"Database transaction failed: {exc}") from exc
+    except Exception:
+        session.rollback()
+        raise
     finally:
         session.close()
