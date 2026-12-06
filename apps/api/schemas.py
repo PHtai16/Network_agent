@@ -73,3 +73,15 @@ class AuditRecordResponse(BaseModel):
     outcome: str
     details: dict[str, Any]
     created_at: datetime
+
+
+class DeviceRegistrationBody(BaseModel):
+    """HTTP payload for adding or updating a device in project inventory."""
+
+    hostname: str = Field(min_length=1, max_length=255)
+    vendor: str = Field(default="unknown", max_length=64)
+    model: str = Field(default="unknown", max_length=128)
+    os_version: str = Field(default="unknown", max_length=128)
+    management_ip: str | None = Field(default=None, max_length=64)
+    role: str = Field(default="unknown", max_length=64)
+    discovery_state: str = Field(default="Discovered")

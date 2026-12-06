@@ -71,7 +71,7 @@ class CiscoDriver(BaseDeviceDriver):
                 hostname = cfg_host.group(1)
 
         serial_match = re.search(
-            r"(?:Processor board ID|System Serial Number)\s*[: ]+\s*([A-Z0-9]+)",
+            r"(?:Processor board ID|System Serial Number)\s*[: ]+\s*([A-Z0-9-]+)",
             ver_output,
             re.IGNORECASE,
         )

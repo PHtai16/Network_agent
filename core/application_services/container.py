@@ -18,6 +18,9 @@ from core.skills.registry import SkillRegistry
 from core.workflow.engine import WorkflowService
 from database.session import create_db_engine, create_session_factory
 from drivers.base.registry import build_default_registries
+from network.discovery.engine import MultiHopDiscoveryEngine
+from network.inventory.service import InventoryService
+from network.investigation.engine import AdaptiveInvestigationEngine
 from security.audit.audit_logger import AuditLogService
 from security.credentials.vault import CredentialBackend, CredentialVaultService
 from security.redaction.redactor import SecretRedactor
@@ -72,6 +75,16 @@ class AppContainer:
             audit_service=self.audit_service,
         )
         self.driver_registry, self.capability_registry = build_default_registries()
+        self.inventory_service = InventoryService(
+            self.session_factory,
+            audit_service=self.audit_service,
+        )
+        self.discovery_engine = MultiHopDiscoveryEngine(
+            inventory_service=self.inventory_service,
+            session_manager=self.session_manager,
+            driver_registry=self.driver_registry,
+        )
+        self.investigation_engine = AdaptiveInvestigationEngine(self.session_factory)
         self.recovered_workflows: list[WorkflowSummaryDTO] = []
         self._started = False
 

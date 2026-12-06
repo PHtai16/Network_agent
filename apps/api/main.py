@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from apps.api.schemas import (
     AuditRecordResponse,
     CreateWorkflowRequest,
+    DeviceRegistrationBody,
     HealthResponse,
     ImportProjectRequest,
     SkillSummaryResponse,
@@ -31,6 +32,11 @@ from core.exceptions import (
     ValidationError,
 )
 from core.workflow import WorkflowDetailDTO, WorkflowEventDTO
+from drivers.base.models import DeviceCapabilityProfile
+from network.inventory.service import DeviceDTO, DeviceRegistrationRequest, DiscoveryState
+from network.investigation.engine import HypothesisRecord
+from transports.serial.connector import SerialPortInfo, detect_windows_com_ports
+from transports.session_manager.manager import ManagedSessionInfo
 
 
 def _register_exception_handlers(app: FastAPI) -> None:
@@ -216,6 +222,55 @@ def create_app(
             )
             for entry in entries
         ]
+
+    @app.get("/api/v1/discovery/serial-ports", response_model=list[SerialPortInfo])
+    def list_serial_ports() -> list[SerialPortInfo]:
+        return detect_windows_com_ports()
+
+    @app.get("/api/v1/drivers/capabilities", response_model=list[DeviceCapabilityProfile])
+    def list_driver_capabilities() -> list[DeviceCapabilityProfile]:
+        return resolved_container.capability_registry.list_all()
+
+    @app.get("/api/v1/projects/{project_id}/devices", response_model=list[DeviceDTO])
+    def list_project_devices(project_id: str) -> list[DeviceDTO]:
+        return resolved_container.inventory_service.list_devices(project_id)
+
+    @app.post(
+        "/api/v1/projects/{project_id}/devices",
+        response_model=DeviceDTO,
+        status_code=201,
+    )
+    def register_project_device(
+        project_id: str,
+        payload: DeviceRegistrationBody,
+    ) -> DeviceDTO:
+        return resolved_container.inventory_service.register_or_update_device(
+            project_id,
+            DeviceRegistrationRequest(
+                hostname=payload.hostname,
+                vendor=payload.vendor,
+                model=payload.model,
+                os_version=payload.os_version,
+                management_ip=payload.management_ip,
+                role=payload.role,
+                discovery_state=DiscoveryState(payload.discovery_state),
+            ),
+        )
+
+    @app.get(
+        "/api/v1/projects/{project_id}/sessions",
+        response_model=list[ManagedSessionInfo],
+    )
+    def list_project_sessions(project_id: str) -> list[ManagedSessionInfo]:
+        resolved_container.project_service.get_project(project_id)
+        return resolved_container.session_manager.list_sessions(project_id=project_id)
+
+    @app.get(
+        "/api/v1/projects/{project_id}/hypotheses",
+        response_model=list[HypothesisRecord],
+    )
+    def list_project_hypotheses(project_id: str) -> list[HypothesisRecord]:
+        return resolved_container.investigation_engine.list_hypotheses(project_id)
 
     dist_dir: Path = resolved_container.project_root / "apps" / "desktop" / "dist"
     assets_dir = dist_dir / "assets"

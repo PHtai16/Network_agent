@@ -1,15 +1,19 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
   AuditRecord,
+  DeviceDTO,
   HealthStatus,
+  HypothesisRecord,
+  ManagedSessionInfo,
   neaApi,
   ProjectSummary,
+  SerialPortInfo,
   SkillSummary,
   WorkflowDetail,
   WorkflowEvent,
 } from "./api/client";
 
-type WorkspaceTab = "workflows" | "skills" | "audit";
+type WorkspaceTab = "workflows" | "devices" | "skills" | "audit";
 
 const NEXT_TRANSITIONS: Record<string, string[]> = {
   PENDING: ["RUNNING", "CANCELLED"],
@@ -31,6 +35,13 @@ export function App() {
   const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | null>(null);
   const [events, setEvents] = useState<WorkflowEvent[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditRecord[]>([]);
+  const [devices, setDevices] = useState<DeviceDTO[]>([]);
+  const [sessions, setSessions] = useState<ManagedSessionInfo[]>([]);
+  const [hypotheses, setHypotheses] = useState<HypothesisRecord[]>([]);
+  const [serialPorts, setSerialPorts] = useState<SerialPortInfo[]>([]);
+  const [devHostname, setDevHostname] = useState("");
+  const [devVendor, setDevVendor] = useState("cisco");
+  const [devIp, setDevIp] = useState("");
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("workflows");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -68,12 +79,20 @@ export function App() {
   const loadProjectData = useCallback(async (projectId: string) => {
     setError(null);
     try {
-      const [wfs, audits] = await Promise.all([
+      const [wfs, audits, devs, sess, hyps, coms] = await Promise.all([
         neaApi.listWorkflows(projectId),
         neaApi.listAudit(projectId),
+        neaApi.listDevices(projectId),
+        neaApi.listSessions(projectId),
+        neaApi.listHypotheses(projectId),
+        neaApi.listSerialPorts(),
       ]);
       setWorkflows(wfs);
       setAuditLogs(audits);
+      setDevices(devs);
+      setSessions(sess);
+      setHypotheses(hyps);
+      setSerialPorts(coms);
       setSelectedWorkflowId((prev) =>
         prev && wfs.some((w) => w.id === prev) ? prev : wfs[0]?.id ?? null
       );
@@ -340,6 +359,13 @@ export function App() {
               </button>
               <button
                 type="button"
+                className={activeTab === "devices" ? "active" : ""}
+                onClick={() => setActiveTab("devices")}
+              >
+                Devices &amp; Sessions ({devices.length})
+              </button>
+              <button
+                type="button"
                 className={activeTab === "skills" ? "active" : ""}
                 onClick={() => setActiveTab("skills")}
               >
@@ -436,6 +462,120 @@ export function App() {
                         ))}
                       </ul>
                     </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === "devices" && (
+              <div className="workflows-layout">
+                <div className="workflows-column">
+                  <form
+                    className="inline-form"
+                    onSubmit={async (ev) => {
+                      ev.preventDefault();
+                      if (!selectedProjectId || !devHostname.trim()) return;
+                      try {
+                        await neaApi.registerDevice(selectedProjectId, {
+                          hostname: devHostname.trim(),
+                          vendor: devVendor,
+                          management_ip: devIp.trim() || null,
+                          discovery_state: "Discovered",
+                        });
+                        setDevHostname("");
+                        setDevIp("");
+                        await loadProjectData(selectedProjectId);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : "Failed to register device");
+                      }
+                    }}
+                  >
+                    <input
+                      type="text"
+                      placeholder="Hostname (e.g. CORE-SW1)"
+                      value={devHostname}
+                      onChange={(e) => setDevHostname(e.target.value)}
+                      required
+                    />
+                    <select value={devVendor} onChange={(e) => setDevVendor(e.target.value)}>
+                      <option value="cisco">Cisco</option>
+                      <option value="mikrotik">MikroTik</option>
+                      <option value="fortinet">Fortinet</option>
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="Mgmt IP (optional)"
+                      value={devIp}
+                      onChange={(e) => setDevIp(e.target.value)}
+                    />
+                    <button type="submit" className="btn-primary">
+                      Add Device
+                    </button>
+                  </form>
+
+                  <h3>Inventory ({devices.length})</h3>
+                  {devices.length === 0 ? (
+                    <p className="muted">No discovered or registered devices yet.</p>
+                  ) : (
+                    <ul className="workflow-list">
+                      {devices.map((dev) => (
+                        <li key={dev.id} className="workflow-card">
+                          <div className="workflow-top">
+                            <strong>{dev.hostname}</strong>
+                            <span className="state-badge">{dev.discovery_state}</span>
+                          </div>
+                          <p className="muted">
+                            {dev.vendor} {dev.model} · IP: {dev.management_ip || "N/A"} · Conf:{" "}
+                            {Math.round(dev.confidence_score * 100)}%
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="events-column">
+                  <h3>Windows COM Ports ({serialPorts.length})</h3>
+                  {serialPorts.length === 0 ? (
+                    <p className="muted">No host COM/USB serial ports detected.</p>
+                  ) : (
+                    <ul className="event-list">
+                      {serialPorts.map((port) => (
+                        <li key={port.device} className="event-item">
+                          <span className="event-type">{port.device}</span>
+                          <span>{port.is_busy ? `Busy (${port.blocking_process ?? "Locked"})` : "Ready"}</span>
+                          <span className="muted">{port.description}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <h3>Active Sessions ({sessions.length})</h3>
+                  {sessions.length === 0 ? (
+                    <p className="muted">No active device sessions.</p>
+                  ) : (
+                    <ul className="event-list">
+                      {sessions.map((s) => (
+                        <li key={s.session_id} className="event-item">
+                          <span className="event-type">{s.target_key}</span>
+                          <span>{s.state}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <h3>Investigation Hypotheses ({hypotheses.length})</h3>
+                  {hypotheses.length === 0 ? (
+                    <p className="muted">No investigation hypotheses recorded yet.</p>
+                  ) : (
+                    <ul className="event-list">
+                      {hypotheses.map((h) => (
+                        <li key={h.id} className="event-item">
+                          <span className="event-type">{h.status.toUpperCase()}</span>
+                          <strong>{h.title}</strong>
+                        </li>
+                      ))}
+                    </ul>
                   )}
                 </div>
               </div>

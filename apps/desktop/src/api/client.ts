@@ -63,6 +63,52 @@ export interface AuditRecord {
   created_at: string;
 }
 
+export interface SerialPortInfo {
+  device: string;
+  description: string;
+  hwid: string;
+  manufacturer: string | null;
+  is_busy: boolean;
+  busy_reason: string | null;
+  blocking_process: string | null;
+}
+
+export interface DeviceDTO {
+  id: string;
+  project_id: string;
+  hostname: string;
+  vendor: string;
+  model: string;
+  os_version: string;
+  management_ip: string | null;
+  role: string;
+  discovery_state: "Discovered" | "Reachable" | "Authenticated";
+  confidence_score: number;
+  serial_number: string | null;
+  created_at: string;
+}
+
+export interface ManagedSessionInfo {
+  session_id: string;
+  project_id: string | null;
+  device_id: string;
+  transport_type: string;
+  target_key: string;
+  state: string;
+  transcript_path: string;
+  opened_at: string;
+  last_activity_at: string;
+}
+
+export interface HypothesisRecord {
+  id: string;
+  project_id: string;
+  title: string;
+  status: string;
+  confidence: number;
+  evidence: string[];
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     headers: {
@@ -135,4 +181,25 @@ export const neaApi = {
   listSkills: () => requestJson<SkillSummary[]>("/api/v1/skills"),
   listAudit: (projectId: string) =>
     requestJson<AuditRecord[]>(`/api/v1/projects/${projectId}/audit`),
+  listSerialPorts: () => requestJson<SerialPortInfo[]>("/api/v1/discovery/serial-ports"),
+  listDevices: (projectId: string) =>
+    requestJson<DeviceDTO[]>(`/api/v1/projects/${projectId}/devices`),
+  registerDevice: (
+    projectId: string,
+    payload: {
+      hostname: string;
+      vendor: string;
+      management_ip?: string | null;
+      role?: string;
+      discovery_state?: string;
+    }
+  ) =>
+    requestJson<DeviceDTO>(`/api/v1/projects/${projectId}/devices`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listSessions: (projectId: string) =>
+    requestJson<ManagedSessionInfo[]>(`/api/v1/projects/${projectId}/sessions`),
+  listHypotheses: (projectId: string) =>
+    requestJson<HypothesisRecord[]>(`/api/v1/projects/${projectId}/hypotheses`),
 };
