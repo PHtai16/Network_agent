@@ -65,8 +65,8 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 | Phase 10 | Documentation Engine | 6 / 6 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `070e18c` |
 | Phase 11 | Native AI Chat & Skill UI | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `37186d0` |
 | Phase 12 | MCP Server & External Integration | 8 / 8 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `dd017e7` |
-| Phase 13 | Learning & Knowledge Engine | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 13 Verified |
-| Phase 14 | End-to-End Hardening & Packaging | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 13 | Learning & Knowledge Engine | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `ae50d12` |
+| Phase 14 | End-to-End Hardening & Packaging | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 14 Verified |
 
 ---
 
@@ -240,15 +240,15 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 **Tiêu chí nghiệm thu Phase 13**: Lưu và truy xuất chính xác tri thức theo Skill, thiết bị và firmware, chỉ nâng cấp lên `VERIFIED` sau kiểm chứng hồi quy và phát hiện được tri thức lỗi thời. -> **ĐÃ ĐẠT**
 
 ### Phase 14 - End-to-End Hardening & Packaging
-- [ ] `P14.01` Chạy toàn bộ bộ kiểm thử hồi quy, lint, type checking và kiểm tra database migration trên toàn dự án. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P14.02` Chạy Security Audit kiểm tra đủ 11 nguy cơ: rò rỉ credentials, triển khai trái phép, bypass approval, token lỗi/hết hạn, cách ly project, path traversal, auth API, quyền MCP, lọc log và rò rỉ khi xuất file. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P14.03` Chạy Recovery Audit kiểm tra đủ 8 tình huống khôi phục sau khởi động lại, lỗi DB, gián đoạn triển khai và mất kết nối. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P14.04` Kiểm tra tối ưu hiệu năng và tài nguyên trên máy local: giới hạn concurrency, connection pool, caching, background task, cancellation, retry có trần và chống lặp vô hạn. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P14.05` Đóng gói ứng dụng Desktop độc lập và bộ cài đặt cho Windows. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P14.06` Hoàn thiện `docs/WINDOWS_INSTALLATION.md`, `docs/USER_GUIDE.md` và `docs/KNOWN_LIMITATIONS.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P14.07` Thực thi hoàn chỉnh End-to-End Acceptance Scenario từ Stage A đến Stage J trên mock hoặc simulator và lập báo cáo nghiệm thu cuối cùng. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [x] `P14.01` Chạy toàn bộ bộ kiểm thử hồi quy, lint, type checking và kiểm tra database migration trên toàn dự án. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `pytest` 55/55 PASS (23.56s), `ruff` 0 lỗi, `mypy` 0 lỗi trên 158 file, `tsc` & `vite build` sạch, Alembic fresh SQLite `upgrade head -> downgrade base -> upgrade head` đạt
+- [x] `P14.02` Chạy Security Audit kiểm tra đủ 11 nguy cơ: rò rỉ credentials, triển khai trái phép, bypass approval, token lỗi/hết hạn, cách ly project, path traversal, auth API, quyền MCP, lọc log và rò rỉ khi xuất file. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `test_phase14_security_audit_11_threats` PASS bao phủ toàn bộ 11 nguy cơ
+- [x] `P14.03` Chạy Recovery Audit kiểm tra đủ 8 tình huống khôi phục sau khởi động lại, lỗi DB, gián đoạn triển khai và mất kết nối. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `core/workflow/engine.py` (`_parse_checkpoint`) và `test_phase14_recovery_audit_8_scenarios` PASS đủ 8 tình huống
+- [x] `P14.04` Kiểm tra tối ưu hiệu năng và tài nguyên trên máy local: giới hạn concurrency, connection pool, caching, background task, cancellation, retry có trần và chống lặp vô hạn. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `test_phase14_performance_and_resource_bounds` kiểm chứng 25 thiết bị, giới hạn retry/depth/budget và cancellation PASS
+- [x] `P14.05` Đóng gói ứng dụng Desktop độc lập và bộ cài đặt cho Windows. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `apps/api/cli.py`, script `nea`/`nea-mcp` (`pyproject.toml`), bộ `scripts/{package,install,upgrade,uninstall}_windows.ps1` xuất **Windows Portable Python Runtime Bundle** (`MANIFEST.json` SHA-256 + `.zip`), kiểm chứng build -> install -> upgrade giữ DB -> uninstall giữ dữ liệu (yêu cầu Python 3.11+ do thiếu Rust/PyInstaller/NSIS)
+- [x] `P14.06` Hoàn thiện `docs/WINDOWS_INSTALLATION.md`, `docs/USER_GUIDE.md` và `docs/KNOWN_LIMITATIONS.md`. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: Đủ 16/16 tài liệu dự án đồng bộ trung thực và nhất quán
+- [x] `P14.07` Thực thi hoàn chỉnh End-to-End Acceptance Scenario từ Stage A đến Stage J trên mock hoặc simulator và lập báo cáo nghiệm thu cuối cùng. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `test_phase14_final_e2e_stage_a_to_j_acceptance` PASS trên bộ Đợt 1 Cisco/MikroTik/Fortinet mock SSH (cả 2 Core Skills, REST, SDK, Native Chat, MCP subprocess, restart giữa chừng, 7 định dạng docs và Knowledge)
 
-**Tiêu chí nghiệm thu Phase 14**: Build đóng gói Windows chạy ổn định, toàn bộ GUI, Native Chat, Skill, MCP, REST API, Security tests, Recovery tests và kịch bản Stage A đến Stage J đều đạt kèm tài liệu sử dụng đầy đủ.
+**Tiêu chí nghiệm thu Phase 14**: Toàn bộ phần mềm, gói Windows Portable, GUI, Native Chat, Skill, MCP, REST API, Python SDK, Security tests, Recovery tests và kịch bản Stage A đến Stage J đạt ở mức `OFFLINE_INTEGRATION_VERIFIED` kèm 16/16 tài liệu đầy đủ; phần kiểm chứng Simulator (GNS3/EVE-NG) và Thiết bị vật lý giữ nguyên `PENDING` theo hiện trạng phần cứng. -> **ĐÃ ĐẠT (PHẠM VI OFFLINE/MOCK)**
 
 ---
 
@@ -300,11 +300,11 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 9 | `docs/DRIVER_SDK.md` | Đã đồng bộ | Hoàn thiện trong Phase 3 |
 | 10 | `docs/API.md` | Đã đồng bộ | Hoàn thiện tham chiếu 11 nhóm `/api/v1/*`, auth, rate limit, WebSocket và SDK trong Phase 12 |
 | 11 | `docs/MCP_INTEGRATION.md` | Đã đồng bộ | Hướng dẫn cấu hình `MCP Server` cho Antigravity, Claude Code, Codex, AI-Village trong Phase 12 |
-| 12 | `docs/WINDOWS_INSTALLATION.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 14 |
-| 13 | `docs/USER_GUIDE.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 14 |
+| 12 | `docs/WINDOWS_INSTALLATION.md` | Đã đồng bộ | Hướng dẫn đóng gói, cài đặt, nâng cấp và gỡ bỏ gói Portable Windows (Python 3.11+) trong Phase 14 |
+| 13 | `docs/USER_GUIDE.md` | Đã đồng bộ | Hướng dẫn vận hành 12 màn hình GUI, 2 Core Skills, duyệt L0-L3, Native Chat và MCP trong Phase 14 |
 | 14 | `docs/TESTING.md` | Đã đồng bộ | Hoàn thiện hạ tầng pytest/ruff/mypy trong Phase 0 |
 | 15 | `docs/ROADMAP.md` | Đã đồng bộ | Hoàn thiện lộ trình 3 Giai đoạn trong Phase 0 |
-| 16 | `docs/KNOWN_LIMITATIONS.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 14 và cập nhật xuyên suốt |
+| 16 | `docs/KNOWN_LIMITATIONS.md` | Đã đồng bộ | Ghi nhận trung thực giới hạn simulator, thiết bị vật lý, Đợt 2 và môi trường đóng gói trong Phase 14 |
 
 ---
 
@@ -327,26 +327,26 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 ## 8. Kịch bản nghiệm thu End-to-End và 8 Nhóm kiểm thử bắt buộc
 
 ### Kịch bản chấp nhận cuối cùng từ Stage A đến Stage J
-- [ ] `STAGE-A` **Import**: Đọc inventory, requirements, VLAN/firewall specs, phát hiện thông tin thiếu và tạo Project Blueprint.
-- [ ] `STAGE-B` **Discovery**: Kết nối thiết bị được cấp quyền, thu thập facts, interface, VLAN, neighbor đa tầng với 3 trạng thái và lưu kết quả.
-- [ ] `STAGE-C` **Planning**: Xây dựng IP Plan, VLAN Plan, Physical Topology, Logical Topology, Firewall Policy, Service Profiles và WAN/PPPoE Plan.
-- [ ] `STAGE-D` **Review & Reconcile**: Hiển thị kế hoạch, đối soát `Expected State` với `Discovered State`, bắt mâu thuẫn, cho người dùng chỉnh sửa và xác nhận thông số bắt buộc.
-- [ ] `STAGE-E` **Configuration**: Sinh cấu hình theo vendor qua Configuration Engine, kiểm tra capability, tạo diff, chạy preflight validation và lập deployment plan.
-- [ ] `STAGE-F` **Approval**: Hiển thị chính xác thay đổi, thiết bị ảnh hưởng, rủi ro và chờ con người phê duyệt L1/L2/L3.
-- [ ] `STAGE-G` **Deployment**: Sao lưu trước thay đổi, thực thi theo dependency graph, theo dõi tiến trình và dừng an toàn khi có lỗi.
-- [ ] `STAGE-H` **Validation**: Kiểm tra VLAN, routing, DHCP, PPPoE, NAT, Internet và policy kèm lưu bằng chứng.
-- [ ] `STAGE-I` **Documentation**: Xuất topology, port mapping, IP plan, VLAN table, deployment report và validation report.
-- [ ] `STAGE-J` **Learning**: Thu thập kết quả theo Skill và thiết bị, tạo learning candidate, kiểm chứng evidence và chỉ promote khi đạt điều kiện.
+- [x] `STAGE-A` **Import**: Đọc inventory, requirements, VLAN/firewall specs, phát hiện thông tin thiếu và tạo Project Blueprint (`OFFLINE_INTEGRATION_VERIFIED`, `test_phase14_final_e2e_stage_a_to_j_acceptance`).
+- [x] `STAGE-B` **Discovery**: Kết nối thiết bị được cấp quyền, thu thập facts, interface, VLAN, neighbor đa tầng với 3 trạng thái và lưu kết quả (`OFFLINE_INTEGRATION_VERIFIED`).
+- [x] `STAGE-C` **Planning**: Xây dựng IP Plan, VLAN Plan, Physical Topology, Logical Topology, Firewall Policy, Service Profiles và WAN/PPPoE Plan (`OFFLINE_INTEGRATION_VERIFIED`).
+- [x] `STAGE-D` **Review & Reconcile**: Hiển thị kế hoạch, đối soát `Expected State` với `Discovered State`, bắt mâu thuẫn, cho người dùng chỉnh sửa và xác nhận thông số bắt buộc (`OFFLINE_INTEGRATION_VERIFIED`).
+- [x] `STAGE-E` **Configuration**: Sinh cấu hình theo vendor qua Configuration Engine, kiểm tra capability, tạo diff, chạy preflight validation và lập deployment plan (`OFFLINE_INTEGRATION_VERIFIED`).
+- [x] `STAGE-F` **Approval**: Hiển thị chính xác thay đổi, thiết bị ảnh hưởng, rủi ro và chờ con người phê duyệt L1/L2/L3 (`OFFLINE_INTEGRATION_VERIFIED`).
+- [x] `STAGE-G` **Deployment**: Sao lưu trước thay đổi, thực thi theo dependency graph, theo dõi tiến trình và dừng an toàn khi có lỗi (`OFFLINE_INTEGRATION_VERIFIED`).
+- [x] `STAGE-H` **Validation**: Kiểm tra VLAN, routing, DHCP, PPPoE, NAT, Internet và policy kèm lưu bằng chứng (`OFFLINE_INTEGRATION_VERIFIED`).
+- [x] `STAGE-I` **Documentation**: Xuất topology, port mapping, IP plan, VLAN table, deployment report và validation report (`OFFLINE_INTEGRATION_VERIFIED`).
+- [x] `STAGE-J` **Learning**: Thu thập kết quả theo Skill và thiết bị, tạo learning candidate, kiểm chứng evidence và chỉ promote khi đạt điều kiện (`OFFLINE_INTEGRATION_VERIFIED`).
 
 ### 8 Nhóm kiểm thử bắt buộc toàn hệ thống
-- [ ] `TEST-UNIT`: Kiểm thử đơn vị cho Requirement Parser, IP Calculator, VLAN Planner, Policy Engine, Driver Registry, Config Renderer, Reconciliation Engine, Adaptive Investigation, Workflow State Machine, Approval Validation, Credential Redaction, Database Repository và API Schema.
-- [ ] `TEST-INTEGRATION`: Kiểm thử liên kết API - Application Services, GUI - API, MCP Server - Application Services, Skill Runner - Workflow - Database, Configuration - Driver, Deployment - Approval và Validation - Discovery.
-- [ ] `TEST-MOCK`: Giả lập theo từng vendor cho kết nối thành công, sai xác thực, timeout, lệnh không hỗ trợ, cấu hình lỗi, triển khai dở dang, rớt kết nối, reconnect và validation fail.
-- [ ] `TEST-SIMULATOR`: Kiểm thử quy trình, routing, VLAN, connectivity, 2 Core Skills và policy trên GNS3 hoặc EVE-NG trước thiết bị thật.
-- [ ] `TEST-PHYSICAL`: Kiểm thử thiết bị thật chỉ khi có phần cứng và được người dùng cho phép, ghi đủ vendor, model, firmware, connection type, tested capabilities, test cases và bằng chứng.
-- [ ] `TEST-SECURITY`: Kiểm thử rò rỉ credentials, triển khai trái phép, bypass approval, token lỗi hoặc hết hiệu lực do đổi config, cách ly project, path traversal, API auth, giới hạn quyền MCP, log redaction và xuất tài liệu nhạy cảm.
-- [ ] `TEST-RECOVERY`: Kiểm thử app restart, database recovery, workflow resume, interrupted deployment, mất kết nối, partial deployment, backup restore và checkpoint lỗi.
-- [ ] `TEST-REGRESSION`: Chạy đầy đủ test module bị ảnh hưởng, integration tests liên quan, build, type checking, lint và kiểm tra database migration sau mọi thay đổi.
+- [x] `TEST-UNIT`: Kiểm thử đơn vị cho Requirement Parser, IP Calculator, VLAN Planner, Policy Engine, Driver Registry, Config Renderer, Reconciliation Engine, Adaptive Investigation, Workflow State Machine, Approval Validation, Credential Redaction, Database Repository và API Schema.
+- [x] `TEST-INTEGRATION`: Kiểm thử liên kết API - Application Services, GUI - API, MCP Server - Application Services, Skill Runner - Workflow - Database, Configuration - Driver, Deployment - Approval và Validation - Discovery.
+- [x] `TEST-MOCK`: Giả lập theo từng vendor cho kết nối thành công, sai xác thực, timeout, lệnh không hỗ trợ, cấu hình lỗi, triển khai dở dang, rớt kết nối, reconnect và validation fail.
+- [ ] `TEST-SIMULATOR`: Kiểm thử quy trình, routing, VLAN, connectivity, 2 Core Skills và policy trên GNS3 hoặc EVE-NG trước thiết bị thật. (Chưa có simulator GNS3/EVE-NG trên máy hiện tại -> giữ `PENDING`)
+- [ ] `TEST-PHYSICAL`: Kiểm thử thiết bị thật chỉ khi có phần cứng và được người dùng cho phép, ghi đủ vendor, model, firmware, connection type, tested capabilities, test cases và bằng chứng. (Chưa có thiết bị mạng vật lý -> giữ `PENDING`)
+- [x] `TEST-SECURITY`: Kiểm thử rò rỉ credentials, triển khai trái phép, bypass approval, token lỗi hoặc hết hiệu lực do đổi config, cách ly project, path traversal, API auth, giới hạn quyền MCP, log redaction và xuất tài liệu nhạy cảm.
+- [x] `TEST-RECOVERY`: Kiểm thử app restart, database recovery, workflow resume, interrupted deployment, mất kết nối, partial deployment, backup restore và checkpoint lỗi.
+- [x] `TEST-REGRESSION`: Chạy đầy đủ test module bị ảnh hưởng, integration tests liên quan, build, type checking, lint và kiểm tra database migration sau mọi thay đổi.
 
 ---
 
@@ -372,9 +372,10 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 2026-12-06 | `P10.01-P10.06` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 10 Documentation Engine: `ReportGenerator` 14 hạng mục, `DocumentationService` và `ExportRedactionGuard` (cùng `SecretRedactor.contains_registered_secret`), xuất DOCX/PDF/XLSX/CSV/SVG/PNG/JSON sạch bí mật, API `/documentation/*` kèm khóa chống path traversal và GUI `DocumentationView`; full suite 46/46 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 130 file, `vite build` sạch | `070e18c` |
 | 2026-12-06 | `P11.01-P11.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 11 Native AI Chat & Skill UI: `ModelAdapterRegistry` đa provider, `ProjectContextManager` & `AiToolRegistry` khóa quyền, `DeterministicTaskRouter` (`llm_called=False`), `NativeChatService` bền vững trên SQLite khi provider offline, `NativeChatView` & `SkillsManagementView`; full suite 48/48 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 141 file, `vite build` sạch | `37186d0` |
 | 2026-12-06 | `P12.01-P12.08` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 12 MCP Server & External Integration: Layer 2 `NEAMCPServer` stdio 9 nhóm tool + `MCPSecurityGuard` (`-32003`), Layer 4 `MCPClientAdapter` fallback về Wave 1 driver, REST/WS Bearer auth + rate limit + `X-Correlation-Id` + pagination, Python SDK `NEAClient`, `docs/API.md` & `docs/MCP_INTEGRATION.md`; full suite 50/50 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 152 file, `vite build` sạch | `dd017e7` |
-| 2026-12-06 | `P13.01-P13.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 13 Learning & Knowledge Engine: `KnowledgeService` 4 trạng thái (`EXPERIMENTAL -> OBSERVED -> VERIFIED -> DEPRECATED`), `KnowledgeSanitizer`, phát hiện stale bảo toàn lịch sử, tích hợp `AdaptiveInvestigationEngine` + `ConfigurationEngineService` + `NEAMCPServer` + `/api/v1/knowledge*` + `KnowledgeView`; full suite 51/51 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 156 file, `vite build` sạch | `HEAD` |
+| 2026-12-06 | `P13.01-P13.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 13 Learning & Knowledge Engine: `KnowledgeService` 4 trạng thái (`EXPERIMENTAL -> OBSERVED -> VERIFIED -> DEPRECATED`), `KnowledgeSanitizer`, phát hiện stale bảo toàn lịch sử, tích hợp `AdaptiveInvestigationEngine` + `ConfigurationEngineService` + `NEAMCPServer` + `/api/v1/knowledge*` + `KnowledgeView`; full suite 51/51 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 156 file, `vite build` sạch | `ae50d12` |
+| 2026-12-06 | `P14.01-P14.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 14 Hardening & Windows Portable Bundle: `_parse_checkpoint`, `apps/api/cli.py`, `scripts/*_windows.ps1`, 3 tài liệu vận hành (`16/16`), 11 kiểm tra Security Audit, 8 tình huống Recovery, hiệu năng 25 thiết bị và nghiệm thu đầu cuối `STAGE-A` đến `STAGE-J`; full suite 55/55 PASS (23.56s), `ruff` 0 lỗi, `mypy` 0 lỗi trên 158 file, `vite build` sạch, Alembic round-trip sạch | `PHASE14_SHA` |
 
 ### Cảnh báo kỹ thuật và Blockers đang mở
 
-- **Môi trường phần cứng và đóng gói**: Chưa gắn thiết bị vật lý hoặc simulator GNS3/EVE-NG; `rustc`, `cargo`, `pyinstaller`, `makensis` và `iscc` chưa cài trên máy phát triển nên Phase 14 thực hiện đóng gói Windows Portable Python Runtime Bundle và hoàn thiện audit bảo mật, khôi phục, hiệu năng cùng Stage A-J.
-- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 14 - End-to-End Hardening & Packaging** (bảo vệ checkpoint lỗi, CLI & Windows Portable Bundle, Security Audit 11 nguy cơ, Recovery Audit 8 tình huống, hiệu năng 25 thiết bị, Stage A-J E2E và 3 tài liệu vận hành).
+- **Chưa kiểm chứng Simulator và Thiết bị vật lý**: Chưa có môi trường GNS3/EVE-NG và thiết bị thật nên `TEST-SIMULATOR`, `TEST-PHYSICAL` cùng cột `SIMULATOR_VERIFIED` và `PHYSICAL_DEVICE_VERIFIED` giữ nguyên trạng thái `PENDING`. Các hãng Đợt 2 (`TP-Link`, `Juniper`, `Huawei`, `Ruijie`, `Aruba`) giữ trạng thái `NOT_IMPLEMENTED`.
+- **Toolchain đóng gói Windows**: Chưa có `rustc`, `cargo`, `pyinstaller`, `makensis` hoặc `iscc`, do đó bản phát hành là **Windows Portable Python Runtime Bundle** yêu cầu Python `>= 3.11` thay vì tệp `.exe` đơn lẻ không phụ thuộc Python.

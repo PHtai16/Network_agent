@@ -35,6 +35,10 @@ dev = [
   "types-PyYAML>=6.0.12",
 ]
 
+[project.scripts]
+nea = "apps.api.cli:main"
+nea-mcp = "apps.mcp_server.server:main"
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["ai*", "apps*", "configs*", "core*", "database*", "documentation*", "drivers*", "integrations*", "network*", "sdk*", "security*", "transports*"]

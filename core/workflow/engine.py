@@ -228,7 +228,10 @@ class WorkflowService:
                     f"to {target_status.value}"
                 )
 
-            existing_checkpoint: dict[str, Any] = json.loads(model.checkpoint_json)
+            existing_checkpoint = self._parse_checkpoint(
+                model.checkpoint_json,
+                workflow_id=workflow_id,
+            )
             if checkpoint_patch:
                 existing_checkpoint.update(self._redactor.redact_mapping(checkpoint_patch))
 
@@ -305,7 +308,7 @@ class WorkflowService:
                     workflow_id=row.workflow_id,
                     event_type=row.event_type,
                     severity=row.severity,
-                    payload=json.loads(row.payload_json),
+                    payload=self._parse_checkpoint(row.payload_json, workflow_id=workflow_id),
                     created_at=row.created_at,
                 )
                 for row in rows
@@ -384,7 +387,29 @@ class WorkflowService:
         return recovered
 
     @staticmethod
-    def _to_detail(model: WorkflowModel) -> WorkflowDetailDTO:
+    def _parse_checkpoint(raw: str, *, workflow_id: str) -> dict[str, Any]:
+        try:
+            loaded = json.loads(raw)
+        except (ValueError, TypeError) as exc:
+            logger.warning(
+                "Detected corrupt workflow checkpoint JSON; returning recoverable metadata",
+                extra={"context": {"workflow_id": workflow_id, "error": str(exc)}},
+            )
+            return {
+                "_corrupt_checkpoint": True,
+                "_error": str(exc),
+                "_raw_preview": raw[:200],
+            }
+        if not isinstance(loaded, dict):
+            logger.warning(
+                "Detected non-object workflow checkpoint JSON",
+                extra={"context": {"workflow_id": workflow_id}},
+            )
+            return {"_corrupt_checkpoint": True, "_error": "Checkpoint root must be a JSON object"}
+        return loaded
+
+    @classmethod
+    def _to_detail(cls, model: WorkflowModel) -> WorkflowDetailDTO:
         return WorkflowDetailDTO(
             id=model.id,
             project_id=model.project_id,
@@ -392,5 +417,5 @@ class WorkflowService:
             status=model.status,
             current_stage=model.current_stage,
             updated_at=model.updated_at,
-            checkpoint=json.loads(model.checkpoint_json),
+            checkpoint=cls._parse_checkpoint(model.checkpoint_json, workflow_id=model.id),
         )
