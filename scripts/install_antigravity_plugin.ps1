@@ -31,7 +31,8 @@ $McpObj = @{
         }
     }
 }
-$McpObj | ConvertTo-Json -Depth 6 | Set-Content -Path $McpConfigPath -Encoding UTF8
+$McpJson = ($McpObj | ConvertTo-Json -Depth 6) + "`n"
+[System.IO.File]::WriteAllText($McpConfigPath, $McpJson, (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host "Installed NEA plugin bundle to: $TargetDir"
 Write-Host "Open Customizations / Plugins Manager in Antigravity and verify 'nea-network' is enabled."

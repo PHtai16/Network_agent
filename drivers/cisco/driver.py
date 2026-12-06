@@ -171,13 +171,9 @@ class CiscoDriver(BaseDeviceDriver):
         warnings: list[str] = []
         for idx, line in enumerate(cleaned, start=1):
             lower = line.lower()
-            if lower.startswith("/interface") or lower.startswith("/ip ") or lower.startswith("/"):
+            if lower.startswith("/"):
                 errors.append(f"Line {idx}: RouterOS slash syntax '{line}' is invalid on Cisco IOS")
-            elif (
-                lower.startswith("config system")
-                or lower.startswith("config firewall")
-                or lower.startswith("set vdom")
-            ):
+            elif lower.startswith(("config system", "config firewall", "set vdom")):
                 errors.append(f"Line {idx}: FortiOS syntax '{line}' is invalid on Cisco IOS")
             elif lower in {"reload", "write erase", "erase startup-config"}:
                 warnings.append(f"Line {idx}: High-impact command '{line}' detected")

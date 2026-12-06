@@ -168,7 +168,7 @@ class FortinetDriver(BaseDeviceDriver):
         edit_depth = 0
         for idx, line in enumerate(cleaned, start=1):
             lower = line.lower()
-            if lower.startswith("/interface") or lower.startswith("/ip ") or lower.startswith("/"):
+            if lower.startswith("/"):
                 errors.append(f"Line {idx}: RouterOS slash syntax '{line}' is invalid on FortiOS")
             elif lower == "configure terminal" or lower.startswith(
                 (

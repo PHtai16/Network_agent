@@ -70,6 +70,8 @@ def test_antigravity_plugin_bundle_matches_plugin_specification() -> None:
         assert f"name: {skill_name}" in skill_text
 
     assert Path("scripts/install_antigravity_plugin.ps1").is_file()
+    installer_text = Path("scripts/install_antigravity_plugin.ps1").read_text(encoding="utf-8")
+    assert "UTF8Encoding($false)" in installer_text
     assert Path("docs/LAB_VERIFICATION_GUIDE.md").is_file()
 
 
