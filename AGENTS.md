@@ -16,9 +16,12 @@ NEA hướng tới quy trình Autonomous Engineering: Agent chủ động phân 
 - [Lộ trình Phase 0 đến Phase 14 và ma trận nghiệm thu](docs/PROGRESS.md)
 
 ### Hiện trạng repository ở thời điểm thiết lập quy tắc
-- Kho mã nguồn đã hoàn tất bộ 5 tài liệu nền, `AGENTS.md`, `GEMINI.md`, `.gitignore` chuẩn hóa và bộ khung 56 thư mục cấp cao trên 14 nhóm trước khi bước vào Phase 0.
-- Chưa có mã nguồn sản phẩm, dependency manifest như `pyproject.toml` hay `package.json`, database migration hay bộ lệnh build/lint/test thực thi thực tế.
-- Các quy định về Python, FastAPI, Pydantic v2, SQLite, React/TypeScript, Vite, Tauri/Local Web App trong tài liệu này bám theo định hướng kiến trúc đã chốt ở `README.md` và `docs/ARCHITECTURE.md`. Khi Phase 0 khởi tạo toolchain thực tế, Agent phải bổ sung đúng các lệnh chạy lint, type check, test, build và migration vào mục này; tuyệt đối không tự bịa lệnh chưa tồn tại.
+- Kho mã nguồn đã hoàn tất bộ tài liệu nền, `AGENTS.md`, `GEMINI.md`, `.gitignore` chuẩn hóa, bộ khung 56 thư mục cấp cao trên 14 nhóm và nền tảng **Phase 0** gồm `pyproject.toml`, `alembic.ini`, `configs/`, `core/`, `database/`, `security/`, `tests/`.
+- Các lệnh kiểm tra chuẩn của Phase 0 đã xác minh trên `.venv`:
+  - Test suite: `.venv\Scripts\python.exe -m pytest -v`
+  - Lint: `.venv\Scripts\python.exe -m ruff check .`
+  - Type check: `.venv\Scripts\python.exe -m mypy configs core database security tests`
+  - Database migration: `.venv\Scripts\python.exe -m alembic upgrade head`
 
 ---
 

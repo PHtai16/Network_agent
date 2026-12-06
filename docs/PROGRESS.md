@@ -52,7 +52,7 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 | Phase | Tên giai đoạn | Hạng mục hoàn thành | % Hoàn thành | Trạng thái | Nhãn nghiệm thu cao nhất | Commit tham chiếu |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | INIT | Khởi tạo kho dự án và bộ 5 tài liệu nền | 2 / 2 | 100% | DONE | - | `4c3c66f` |
-| Phase 0 | Architecture & Foundation | 0 / 11 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 0 | Architecture & Foundation | 11 / 11 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `857b6f9` |
 | Phase 1 | Desktop & Core Runtime | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 2 | Device Connection Engine | 0 / 8 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 3 | Device Driver Framework | 0 / 6 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
@@ -77,19 +77,19 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 - [x] `INIT.02` Chốt bộ 5 tài liệu nền thống nhất gồm `README.md`, `docs/PROGRESS.md`, `docs/ARCHITECTURE.md`, `docs/SKILL_SPECIFICATION.md` và `docs/WORKFLOW_SPECIFICATION.md` và đồng bộ Git. | Trạng thái: `DONE` | Nhãn: `-` | Bằng chứng: Đã chốt đủ 5 tài liệu nền và đồng bộ lên nhánh main
 
 ### Phase 0 - Architecture & Foundation
-- [ ] `P00.01` Audit toàn bộ workspace, Git status, dependencies, khả năng tái sử dụng và các rủi ro kỹ thuật hiện hữu. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P00.02` Chốt chi tiết ranh giới Application Services, tách bạch 6 lớp trách nhiệm thực thi mạng và ranh giới `MCP Server` với `MCP Client Adapter` trong `docs/MODULES.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P00.03` Chốt schema Pydantic v2 cho Skill Manifest và hợp đồng chuẩn hóa của `Skill Registry` dựa trên `docs/SKILL_SPECIFICATION.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P00.04` Xây dựng cấu trúc thư mục mã nguồn giai đoạn nền tảng, không tạo sẵn hàng loạt thư mục rỗng. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P00.05` Thiết kế và khởi tạo SQLite schema 28+ bảng cho Project, Skill Run, Investigation Hypothesis, Reconciliation Drift, Workflow và Audit Log kèm Alembic migration trong `docs/DATABASE_SCHEMA.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P00.06` Xây dựng hệ thống structured logging có correlation ID, rotation và bộ lọc redaction tự động chặn credentials. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P00.07` Xây dựng lớp quản lý cấu hình cục bộ và môi trường chạy tách biệt dữ liệu nhạy cảm. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P00.08` Thiết lập nền tảng bảo mật và Windows Credential Vault kèm audit trail trong `docs/SECURITY.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P00.09` Thiết lập hạ tầng kiểm thử chuẩn với `pytest`, shared fixtures, type checking và lint trong `docs/TESTING.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P00.10` Hoàn thiện `docs/ROADMAP.md` đồng bộ khung Phase 0 đến Phase 14 và mốc nghiệm thu sớm 2 Core Skills. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P00.11` Hoàn thiện bản build nền tảng đầu tiên chạy sạch với kiểm tra migration và unit test cơ bản. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [x] `P00.01` Audit toàn bộ workspace, Git status, dependencies, khả năng tái sử dụng và các rủi ro kỹ thuật hiện hữu. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: Xác minh Python 3.13.13, Node v24.18, SQLite 3.50.4 và `rustc`/`cargo` chưa cài đặt
+- [x] `P00.02` Chốt chi tiết ranh giới Application Services, tách bạch 6 lớp trách nhiệm thực thi mạng và ranh giới `MCP Server` với `MCP Client Adapter` trong `docs/MODULES.md`. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: `docs/MODULES.md` và `core/application_services/contracts.py`, commit `857b6f9`
+- [x] `P00.03` Chốt schema Pydantic v2 cho Skill Manifest và hợp đồng chuẩn hóa của `Skill Registry` dựa trên `docs/SKILL_SPECIFICATION.md`. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: `core/skills/manifest.py`, `core/skills/registry.py`, `configs/skills/*.yaml`, 3 unit tests PASS, commit `857b6f9`
+- [x] `P00.04` Xây dựng cấu trúc thư mục mã nguồn giai đoạn nền tảng, không tạo sẵn hàng loạt thư mục rỗng. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: 56 thư mục `.gitkeep` kèm các gói triển khai Phase 0 tại `configs/`, `core/`, `database/`, `security/`, `tests/`, commit `5ccc072`
+- [x] `P00.05` Thiết kế và khởi tạo SQLite schema 31 bảng cho Project, Skill Run, Investigation Hypothesis, Reconciliation Drift, Workflow và Audit Log kèm Alembic migration trong `docs/DATABASE_SCHEMA.md`. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `database/models/entities.py`, `77bca982e483_initial_nea_schema.py`, test round-trip `upgrade`/`downgrade` và FK/CHECK PASS, commit `857b6f9`
+- [x] `P00.06` Xây dựng hệ thống structured logging có correlation ID, rotation và bộ lọc redaction tự động chặn credentials. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: `core/logging.py`, `security/redaction/redactor.py`, 2 unit/security tests PASS, commit `0354e61`
+- [x] `P00.07` Xây dựng lớp quản lý cấu hình cục bộ và môi trường chạy tách biệt dữ liệu nhạy cảm. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: `configs/settings.py`, `.env.example`, `.env.test.example`, 4 unit tests PASS, commit `5ccc072`
+- [x] `P00.08` Thiết lập nền tảng bảo mật và Windows Credential Vault kèm audit trail trong `docs/SECURITY.md`. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `security/credentials/vault.py`, `security/audit/audit_logger.py`, `security/access_control/permissions.py`, security tests PASS, commits `0354e61` và `857b6f9`
+- [x] `P00.09` Thiết lập hạ tầng kiểm thử chuẩn với `pytest`, shared fixtures, type checking và lint trong `docs/TESTING.md`. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: `pyproject.toml`, `tests/conftest.py`, `pytest` 17/17 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 36 file, commit `5ccc072`
+- [x] `P00.10` Hoàn thiện `docs/ROADMAP.md` đồng bộ khung Phase 0 đến Phase 14 và mốc nghiệm thu sớm 2 Core Skills. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: `docs/ROADMAP.md` đồng bộ đầy đủ 3 Giai đoạn và ưu tiên Local Web App
+- [x] `P00.11` Hoàn thiện bản build nền tảng đầu tiên chạy sạch với kiểm tra migration và unit test cơ bản. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `uv pip install -e .[dev]` và full Phase 0 Gate đạt 17/17 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi, commit `857b6f9`
 
-**Tiêu chí nghiệm thu Phase 0**: Hoàn tất đặc tả module, Skill Manifest schema, migration SQLite chạy sạch, bộ khung logging, vault và test foundation đạt kiểm chứng ban đầu.
+**Tiêu chí nghiệm thu Phase 0**: Hoàn tất đặc tả module, Skill Manifest schema, migration SQLite chạy sạch, bộ khung logging, vault và test foundation đạt kiểm chứng ban đầu. -> **ĐÃ ĐẠT**
 
 ### Phase 1 - Desktop & Core Runtime
 - [ ] `P01.01` Xây dựng Backend Runtime bằng Python + FastAPI phục vụ local API và Application Services. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
@@ -294,16 +294,16 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 3 | `docs/ARCHITECTURE.md` | Đã đồng bộ | Đặc tả chuẩn 5 tầng, Adaptive Investigation, Discovery 3 trạng thái, Reconciliation |
 | 4 | `docs/SKILL_SPECIFICATION.md` | Đã đồng bộ | Đặc tả Manifest Skill và 2 Core Skills khởi đầu |
 | 5 | `docs/WORKFLOW_SPECIFICATION.md` | Đã đồng bộ | Máy trạng thái 8 trạng thái và luồng 10/12 giai đoạn |
-| 6 | `docs/MODULES.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 0 |
-| 7 | `docs/DATABASE_SCHEMA.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 0 |
-| 8 | `docs/SECURITY.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 0 |
+| 6 | `docs/MODULES.md` | Đã đồng bộ | Hoàn thiện trong Phase 0 |
+| 7 | `docs/DATABASE_SCHEMA.md` | Đã đồng bộ | Hoàn thiện 31 bảng trong Phase 0 |
+| 8 | `docs/SECURITY.md` | Đã đồng bộ | Hoàn thiện mô hình vault, redaction, audit, L0-L3 trong Phase 0 |
 | 9 | `docs/DRIVER_SDK.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 3 |
 | 10 | `docs/API.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 12 |
 | 11 | `docs/MCP_INTEGRATION.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 12 |
 | 12 | `docs/WINDOWS_INSTALLATION.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 14 |
 | 13 | `docs/USER_GUIDE.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 14 |
-| 14 | `docs/TESTING.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 0 |
-| 15 | `docs/ROADMAP.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 0 |
+| 14 | `docs/TESTING.md` | Đã đồng bộ | Hoàn thiện hạ tầng pytest/ruff/mypy trong Phase 0 |
+| 15 | `docs/ROADMAP.md` | Đã đồng bộ | Hoàn thiện lộ trình 3 Giai đoạn trong Phase 0 |
 | 16 | `docs/KNOWN_LIMITATIONS.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 14 và cập nhật xuyên suốt |
 
 ---
@@ -357,9 +357,10 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | Ngày | Mã hạng mục | Nhãn nghiệm thu | Tóm tắt bằng chứng kiểm thử | Commit |
 | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-06 | `INIT.01` | `-` | Khởi tạo `.gitignore`, `README.md` và `docs/PROGRESS.md`, push lên `PHtai16/Network_agent` | `4c3c66f` |
-| 2026-12-06 | `INIT.02` | `-` | Chốt và đồng bộ 5 tài liệu nền: `README.md`, `docs/PROGRESS.md`, `docs/ARCHITECTURE.md`, `docs/SKILL_SPECIFICATION.md`, `docs/WORKFLOW_SPECIFICATION.md` tích hợp 7 nâng cấp kiến trúc và mốc `MILESTONE-SKILLS-E2E` | Đồng bộ trên main |
+| 2026-12-06 | `INIT.02` | `-` | Chốt và đồng bộ 5 tài liệu nền: `README.md`, `docs/PROGRESS.md`, `docs/ARCHITECTURE.md`, `docs/SKILL_SPECIFICATION.md`, `docs/WORKFLOW_SPECIFICATION.md` tích hợp 7 nâng cấp kiến trúc và mốc `MILESTONE-SKILLS-E2E` | `65ad821` |
+| 2026-12-06 | `P00.01-P00.11` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 0: `pyproject.toml`, `.venv`, settings, exceptions, `SecretRedactor`, structured JSON logging, `CredentialVaultService`, policy L0-L3, 31 bảng SQLite + Alembic `77bca982e483`, `AuditLogService`, Skill Manifest schema + 2 YAML manifests, Application Service contracts, 5 tài liệu Phase 0; `pytest` 17/17 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 36 file | `5ccc072`, `0354e61`, `857b6f9` |
 
 ### Cảnh báo kỹ thuật và Blockers đang mở
 
-- **Môi trường phần cứng**: Chưa gắn thiết bị vật lý hoặc simulator GNS3/EVE-NG; mọi driver, Skill và kịch bản mạng khi triển khai ban đầu chỉ được phép gắn tối đa nhãn `UNIT_VERIFIED`, `OFFLINE_INTEGRATION_VERIFIED` hoặc `SIMULATOR_VERIFIED` cho tới khi có kiểm chứng trên phần cứng thật.
-- **Ưu tiên thực thi tiếp theo**: Bắt đầu triển khai Phase 0 và ưu tiên kiểm chứng sớm hai Skill `incident-investigation` và `network-deployment` theo lộ trình tới mốc `MILESTONE-SKILLS-E2E`.
+- **Môi trường phần cứng và đóng gói**: Chưa gắn thiết bị vật lý hoặc simulator GNS3/EVE-NG; `rustc` và `cargo` chưa cài trên máy phát triển nên Phase 1 đến Phase 13 ưu tiên chạy Local Web App với FastAPI + React/Vite.
+- **Ưu tiên thực thi tiếp theo**: Bước sang **Phase 1 - Desktop & Core Runtime** để dựng FastAPI backend, React/Vite frontend và chạy thông Vertical Slice tạo/lưu/khôi phục Project và Workflow qua restart.
