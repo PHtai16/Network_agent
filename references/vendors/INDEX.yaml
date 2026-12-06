@@ -1,0 +1,170 @@
+version: 1
+handbooks:
+  - id: cisco-ios-xe
+    vendor: cisco
+    display_name: Cisco IOS & IOS-XE 17.x
+    file: cisco-ios-xe.md
+    wave: 1
+    driver_status: OFFLINE_INTEGRATION_VERIFIED
+    os_families:
+      - Cisco IOS 15.x
+      - Cisco IOS-XE 17.x
+    topics:
+      - commit_rollback
+      - reload_in
+      - archive_revert
+      - vlan_trunk
+      - lacp
+      - stp_portfast_bpduguard
+      - poe_camera
+      - svi_dhcp
+      - ospf_bgp
+      - pppoe_nat
+      - scrypt_ssh_ntp_syslog
+      - triage_show
+    official_portal: https://www.cisco.com/c/en/us/support/docs/
+
+  - id: cisco-nxos
+    vendor: cisco
+    display_name: Cisco Nexus NX-OS
+    file: cisco-nxos.md
+    wave: 1
+    driver_status: OFFLINE_INTEGRATION_VERIFIED
+    os_families:
+      - Cisco NX-OS 9.x/10.x
+    topics:
+      - modular_feature
+      - checkpoint_rollback
+      - vpc_peer_link
+      - vlan_svi
+      - lacp
+      - stp_edge
+      - triage_show
+    official_portal: https://www.cisco.com/c/en/us/support/docs/
+
+  - id: mikrotik-ros6-ros7
+    vendor: mikrotik
+    display_name: MikroTik RouterOS v6 & v7
+    file: mikrotik-ros6-ros7.md
+    wave: 1
+    driver_status: OFFLINE_INTEGRATION_VERIFIED
+    os_families:
+      - RouterOS 6.x
+      - RouterOS 7.x
+    topics:
+      - v6_vs_v7
+      - safe_mode_backup
+      - bridge_vlan_filtering
+      - dhcp_server_chain
+      - pppoe_masquerade_hairpin
+      - firewall_fasttrack
+      - ospf_bgp_v7
+      - wireguard
+      - triage_torch
+    official_portal: https://help.mikrotik.com/docs/
+
+  - id: fortinet-fortios7
+    vendor: fortinet
+    display_name: Fortinet FortiOS 7.0-7.4
+    file: fortinet-fortios7.md
+    wave: 1
+    driver_status: OFFLINE_INTEGRATION_VERIFIED
+    os_families:
+      - FortiOS 7.0
+      - FortiOS 7.2
+      - FortiOS 7.4
+    topics:
+      - cfg_save_revert_transaction
+      - vlan_aggregate_zone
+      - sdwan_pppoe
+      - dhcp_ip_range
+      - firewall_policy_vip_ippool
+      - static_ospf_bgp
+      - ipsec_phase1_phase2
+      - diagnose_flow_sniffer
+    official_portal: https://docs.fortinet.com/
+
+  - id: juniper-junos
+    vendor: juniper
+    display_name: Juniper Junos OS (Legacy & ELS)
+    file: juniper-junos.md
+    wave: 2
+    driver_status: NOT_IMPLEMENTED
+    os_families:
+      - Junos OS Legacy EX
+      - Junos OS ELS
+      - Junos OS SRX
+    topics:
+      - commit_check_confirmed_rollback
+      - legacy_vs_els
+      - ae_lacp
+      - jdhcpd_ospf
+      - srx_zone_nat
+    official_portal: https://www.juniper.net/documentation/
+
+  - id: huawei-vrp
+    vendor: huawei
+    display_name: Huawei VRP 5 & VRP 8 CloudEngine
+    file: huawei-vrp.md
+    wave: 2
+    driver_status: NOT_IMPLEMENTED
+    os_families:
+      - Huawei VRP 5
+      - Huawei VRP 8 CloudEngine
+    topics:
+      - vrp5_vs_vrp8_commit_trial
+      - vlan_batch_vlanif
+      - eth_trunk_lacp
+      - dhcp_global_pool
+      - stelnet_ssh
+      - display_triage
+    official_portal: https://support.huawei.com/enterprise/
+
+  - id: aruba-cx-s
+    vendor: aruba
+    display_name: HPE Aruba AOS-CX & AOS-S
+    file: aruba-cx-s.md
+    wave: 2
+    driver_status: NOT_IMPLEMENTED
+    os_families:
+      - Aruba AOS-CX 10.x
+      - Aruba AOS-S
+    topics:
+      - checkpoint_auto_rollback
+      - aoscx_vs_aoss
+      - vlan_svi_lag
+      - ssh_vrf
+      - diagnostics
+    official_portal: https://www.arubanetworks.com/techdocs/
+
+  - id: ruijie-rgos
+    vendor: ruijie
+    display_name: Ruijie RGOS Switches & EG Gateways
+    file: ruijie-rgos.md
+    wave: 2
+    driver_status: NOT_IMPLEMENTED
+    os_families:
+      - Ruijie RGOS 10.x-12.x
+      - Ruijie EG Gateway
+    topics:
+      - cwmp_cloud_drift
+      - vlan_aggregateport
+      - poe_camera
+      - dhcp_pppoe_ssh
+    official_portal: https://www.ruijienetworks.com/support/
+
+  - id: tplink-omada-jetstream
+    vendor: tp-link
+    display_name: TP-Link Omada & JetStream Switches
+    file: tplink-omada-jetstream.md
+    wave: 2
+    driver_status: NOT_IMPLEMENTED
+    os_families:
+      - TP-Link JetStream Standalone
+      - TP-Link Omada SDN
+    topics:
+      - standalone_vs_controller
+      - access_trunk_general
+      - lacp_svi_dhcp_relay
+      - ssh_hardening
+    official_portal: https://www.tp-link.com/support/

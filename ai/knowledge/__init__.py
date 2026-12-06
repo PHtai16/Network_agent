@@ -1,5 +1,11 @@
 """Learning & Knowledge Engine exports."""
 
+from ai.knowledge.field_docs import (
+    FieldDocHit,
+    FieldDocStore,
+    FieldHandbookEntry,
+    FieldNoteRecord,
+)
 from ai.knowledge.models import (
     KnowledgeEvidenceDTO,
     KnowledgeItemDTO,
@@ -23,6 +29,10 @@ from ai.knowledge.vendor_docs import (
 
 __all__ = [
     "CANONICAL_VENDOR_ORDER",
+    "FieldDocHit",
+    "FieldDocStore",
+    "FieldHandbookEntry",
+    "FieldNoteRecord",
     "KnowledgeEvidenceDTO",
     "KnowledgeItemDTO",
     "KnowledgeSanitizer",

@@ -10,7 +10,12 @@ from alembic.config import Config
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from ai.knowledge import KnowledgeService, VendorCorpusIngestReport, VendorDocLoader
+from ai.knowledge import (
+    FieldDocStore,
+    KnowledgeService,
+    VendorCorpusIngestReport,
+    VendorDocLoader,
+)
 from ai.model_adapter import ModelAdapterRegistry
 from ai.native_chat import DeterministicTaskRouter, NativeChatService
 from ai.tool_registry import AiToolRegistry, ProjectContextManager
@@ -110,6 +115,10 @@ class AppContainer:
         )
         self.vendor_docs = VendorDocLoader(
             self.project_root / "configs" / "vendor_docs",
+            redactor=self.redactor,
+        )
+        self.field_docs = FieldDocStore(
+            self.project_root / "references",
             redactor=self.redactor,
         )
         self.investigation_engine = AdaptiveInvestigationEngine(
@@ -263,6 +272,7 @@ class AppContainer:
             logger.info("Loaded Skill manifests", extra={"context": {"count": loaded}})
 
         self.vendor_docs.load_all()
+        self.field_docs.load_index()
 
         self.recovered_workflows = self.workflow_service.resume_pending_workflows()
         self.interrupted_deployments = self.deployment_engine.recover_interrupted_deployments()
@@ -276,6 +286,7 @@ class AppContainer:
     ) -> VendorCorpusIngestReport:
         """Sequentially and idempotently ingest curated vendor CLI packs into KnowledgeDB."""
         self.vendor_docs.load_all()
+        self.field_docs.load_index()
         return self.vendor_docs.ingest_all_packs(
             self.knowledge_service,
             vendors=vendors,

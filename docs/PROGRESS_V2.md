@@ -20,8 +20,8 @@ Tài liệu này theo dõi quá trình chuyển đổi Network Engineer Agent sa
 | :--- | :--- | :--- | :--- | :--- |
 | `V2.0` | Đồng bộ `PROGRESS_V2.md`, `README.md`, `AGENTS.md`, `GEMINI.md` và Playbook | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `1c18fde` |
 | `V2.1` | Cài đặt `netmiko` 4.8.0, `paramiko` 5.1.0, `ncclient` 0.7.2, `rich` 15.0.0 trong `.venv` và cập nhật `pyproject.toml` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `08003df` |
-| `V2.2` | Read-Only Command Guard, nâng cấp Serial/SSH, SSH Jump và `FieldDeviceInventory` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (V2.2) |
-| `V2.3` | Bộ 9 sổ tay hãng tại `references/vendors/`, `INDEX.yaml`, ghi chú thực địa và `FieldDocStore` | `PENDING` | `NOT_IMPLEMENTED` | `-` |
+| `V2.2` | Read-Only Command Guard, nâng cấp Serial/SSH, SSH Jump và `FieldDeviceInventory` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `cdd014b` |
+| `V2.3` | Bộ 9 sổ tay hãng tại `references/vendors/`, `INDEX.yaml`, ghi chú thực địa và `FieldDocStore` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (V2.3) |
 | `V2.4` | `AntiLockoutAnalyzer`, `ConfigurationEngine` động, `FieldOperationsService` DAG và Field MCP Server | `PENDING` | `NOT_IMPLEMENTED` | `-` |
 | `V2.5` | Offline Field CLI `nea` gồm `ports`, `devices`, `triage`, `backup`, `bootstrap`, `deploy`, `docs`, `ui` | `PENDING` | `NOT_IMPLEMENTED` | `-` |
 | `V2.6` | Antigravity Plugin `plugin/nea-network/`, script cài đặt, bộ mẫu Camera nhiều tầng và Lab Guide | `PENDING` | `NOT_IMPLEMENTED` | `-` |
@@ -30,15 +30,15 @@ Tài liệu này theo dõi quá trình chuyển đổi Network Engineer Agent sa
 
 | Hãng / Hệ điều hành | Sổ tay V2 | Driver NEA | Mock & Unit | Simulator Lab | Thiết bị vật lý |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Cisco IOS / IOS-XE | `PENDING` | Wave 1 `OFFLINE_INTEGRATION_VERIFIED` | `OFFLINE_INTEGRATION_VERIFIED` | `PENDING` | `PENDING` |
-| Cisco NX-OS | `PENDING` | Dùng chung kiểm tra Cisco | `UNIT_VERIFIED` | `PENDING` | `PENDING` |
-| MikroTik RouterOS v6 / v7 | `PENDING` | Wave 1 `OFFLINE_INTEGRATION_VERIFIED` | `OFFLINE_INTEGRATION_VERIFIED` | `PENDING` | `PENDING` |
-| Fortinet FortiOS 7.0-7.4 | `PENDING` | Wave 1 `OFFLINE_INTEGRATION_VERIFIED` | `OFFLINE_INTEGRATION_VERIFIED` | `PENDING` | `PENDING` |
-| Juniper Junos OS | `PENDING` | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
-| Huawei VRP 5 / VRP 8 | `PENDING` | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
-| HPE Aruba AOS-CX / AOS-S | `PENDING` | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
-| Ruijie RGOS / EG | `PENDING` | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
-| TP-Link Omada / JetStream | `PENDING` | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
+| Cisco IOS / IOS-XE | `cisco-ios-xe.md` Đã nạp | Wave 1 `OFFLINE_INTEGRATION_VERIFIED` | `OFFLINE_INTEGRATION_VERIFIED` | `PENDING` | `PENDING` |
+| Cisco NX-OS | `cisco-nxos.md` Đã nạp | Dùng chung kiểm tra Cisco | `UNIT_VERIFIED` | `PENDING` | `PENDING` |
+| MikroTik RouterOS v6 / v7 | `mikrotik-ros6-ros7.md` Đã nạp | Wave 1 `OFFLINE_INTEGRATION_VERIFIED` | `OFFLINE_INTEGRATION_VERIFIED` | `PENDING` | `PENDING` |
+| Fortinet FortiOS 7.0-7.4 | `fortinet-fortios7.md` Đã nạp | Wave 1 `OFFLINE_INTEGRATION_VERIFIED` | `OFFLINE_INTEGRATION_VERIFIED` | `PENDING` | `PENDING` |
+| Juniper Junos OS | `juniper-junos.md` Đã nạp | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
+| Huawei VRP 5 / VRP 8 | `huawei-vrp.md` Đã nạp | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
+| HPE Aruba AOS-CX / AOS-S | `aruba-cx-s.md` Đã nạp | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
+| Ruijie RGOS / EG | `ruijie-rgos.md` Đã nạp | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
+| TP-Link Omada / JetStream | `tplink-omada-jetstream.md` Đã nạp | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
 
 ## 4. Trạng thái Tái sử dụng các Module V1
 
