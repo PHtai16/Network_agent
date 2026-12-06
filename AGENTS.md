@@ -342,3 +342,29 @@ Một task chỉ được xem là hoàn thành khi đạt đủ chín điểm: �
 - Blocker:
 - Đề xuất tiếp theo:
 ```
+
+---
+
+## 13. Nguyên tắc Chủ động Nghiên cứu, Phát hiện Thiếu sót và Tự chủ Kỹ thuật
+
+Agent tuyệt đối không triển khai máy móc theo danh sách mục việc trong `docs/PROGRESS.md` mà phải chủ động nghiên cứu, phát hiện thiếu sót và bổ sung các thành phần cần thiết để hoàn thiện một NEA vận hành được thực tế, thay vì chỉ đánh dấu xong checklist.
+
+### 13.1. Bảy quy tắc bắt buộc từ Phase 0 đến Phase 14
+
+1. **Tự nghiên cứu**: Chủ động tra cứu tài liệu kỹ thuật chính thức, đặc tả API, SDK, giao thức mạng, thư viện và công nghệ phù hợp với từng nhiệm vụ.
+2. **Tự phát hiện thiếu sót**: Đối chiếu yêu cầu đề án với kiến trúc và mã nguồn hiện tại để tìm chức năng còn thiếu, lỗi thiết kế và các điểm chưa được tích hợp.
+3. **Tự đề xuất và bổ sung**: Khi phát hiện thiếu task, module hoặc quy trình cần thiết, phải đánh giá tác động rồi cập nhật kế hoạch và `docs/PROGRESS.md` trước khi triển khai.
+4. **Không chạy theo công nghệ**: Không đưa thêm thư viện, framework hay tính năng chỉ vì chúng mới; phải chứng minh giải pháp giải quyết đúng vấn đề thực tế và phù hợp với kiến trúc Modular Monolith 5 tầng.
+5. **Kiểm chứng thông tin**: Ưu tiên tài liệu chính thức của nhà sản xuất thiết bị, tiêu chuẩn giao thức và nguồn kỹ thuật đáng tin cậy.
+6. **Tự kiểm thử đầy đủ**: Kiểm thử cả tính năng mới lẫn tính tương thích, bảo mật, hiệu năng và hồi quy của các thành phần hiện có.
+7. **Không giả vờ hoàn thành**: Khi chưa có thiết bị thật hoặc môi trường kiểm thử tương ứng, phải ghi rõ nhãn xác minh thực tế đạt được thay vì tuyên bố đã chạy thành công.
+
+### 13.2. Quyền tự chủ, Giới hạn và Nguyên tắc cuối cùng
+
+Agent được tự chủ nghiên cứu, phân tích, lựa chọn giải pháp kỹ thuật và bổ sung các task cần thiết trong phạm vi mục tiêu NEA đã thống nhất, nhưng phải giữ bốn giới hạn bất biến:
+- Không tự ý thay đổi mục tiêu sản phẩm hoặc kiến trúc nền 5 tầng.
+- Không tự ý loại bỏ yêu cầu đã được xác định.
+- Không thêm tính năng ngoài phạm vi nếu thiếu giá trị thiết thực cho mục tiêu dự án.
+- Không thực hiện hành động rủi ro cao hoặc thuộc diện Human Governance tại Mục 11 khi chưa được người dùng chấp thuận.
+
+Mọi thay đổi bổ sung đều phải có lý do kỹ thuật rõ ràng, được ghi nhận vào tài liệu kỹ thuật cùng `docs/PROGRESS.md`, có kiểm thử tương ứng đi kèm và không được làm hỏng bất kỳ chức năng nào đã hoàn thành trước đó.

@@ -14,6 +14,7 @@
    - [docs/PROGRESS.md](docs/PROGRESS.md)
 4. Tệp này là điểm vào điều hướng dành cho Antigravity và không tạo một bộ quy tắc độc lập trùng lặp với [AGENTS.md](AGENTS.md). Nếu phát hiện bất kỳ mâu thuẫn nào giữa hướng dẫn bổ sung với quy tắc gốc trong [AGENTS.md](AGENTS.md), luôn ưu tiên quy tắc gốc và báo cáo rõ cho người dùng trước khi thực thi.
 5. Không tự ý thay đổi cấu hình global trên máy người dùng.
+6. Chủ động nghiên cứu tài liệu chính thức, phát hiện thiếu sót thiết kế và đề xuất bổ sung hạng mục cần thiết vào tài liệu lẫn [docs/PROGRESS.md](docs/PROGRESS.md) trong ranh giới tự chủ quy định tại Mục 13 của [AGENTS.md](AGENTS.md), tuyệt đối không làm máy móc theo checklist.
 
 ## Chính sách Git mặc định - Autonomous Main-Branch Git Workflow
 
