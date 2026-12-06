@@ -54,7 +54,7 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 | INIT | Khởi tạo kho dự án và bộ 5 tài liệu nền | 2 / 2 | 100% | DONE | - | `4c3c66f` |
 | Phase 0 | Architecture & Foundation | 11 / 11 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `857b6f9` |
 | Phase 1 | Desktop & Core Runtime | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `c309e70` |
-| Phase 2 | Device Connection Engine | 0 / 8 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 2 | Device Connection Engine | 8 / 8 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 2 Verified |
 | Phase 3 | Device Driver Framework | 0 / 6 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 4 | Discovery & Adaptive Investigation | 0 / 9 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 5 | Requirement Importer | 0 / 6 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
@@ -103,16 +103,16 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 **Tiêu chí nghiệm thu Phase 1**: Ứng dụng khởi chạy ổn định trên Windows, tạo và mở lại Project không mất dữ liệu sau restart, GUI gọi đúng Application Services thực tế. -> **ĐÃ ĐẠT**
 
 ### Phase 2 - Device Connection Engine
-- [ ] `P02.01` Xây dựng bộ phát hiện cổng COM và USB Serial trên Windows, nhận diện tình trạng cổng đang bị PuTTY, Tera Term hoặc tiến trình khác chiếm giữ. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P02.02` Xây dựng Serial/USB Console Connector qua `pySerial` kèm quản lý độc quyền serial session. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P02.03` Xây dựng SSH Connector qua `Scrapli` và `Netmiko` có kiểm soát timeout thực thi lệnh. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P02.04` Xây dựng khung kết nối nền tảng cho NETCONF, RESTCONF và Vendor API Connector. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P02.05` Xây dựng Connection Session Manager và Console Session Manager nội bộ để không phụ thuộc PuTTY hay Tera Term. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P02.06` Cài đặt đầy đủ Connection State, Connection Timeout, Retry Policy, Session Timeout, Reconnect Strategy và Session Lock. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P02.07` Xây dựng Secure Transcript Handling lọc sạch mật khẩu và dữ liệu nhạy cảm trước khi lưu hoặc hiển thị. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P02.08` Kiểm thử với mock serial device, mock SSH device, các tình huống lỗi kết nối và xác minh log redaction. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [x] `P02.01` Xây dựng bộ phát hiện cổng COM và USB Serial trên Windows, nhận diện tình trạng cổng đang bị PuTTY, Tera Term hoặc tiến trình khác chiếm giữ. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: `transports/serial/connector.py` hàm `detect_windows_com_ports` và `detect_running_terminal_processes`, unit test PASS
+- [x] `P02.02` Xây dựng Serial/USB Console Connector qua `pySerial` kèm quản lý độc quyền serial session. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `PySerialBackend` và `SerialTransport` cùng exclusive COM lock trên `ConnectionSessionManager`, tests PASS
+- [x] `P02.03` Xây dựng SSH Connector qua `Scrapli` và `Netmiko` có kiểm soát timeout thực thi lệnh. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: `transports/ssh/connector.py` với `NetmikoSshBackend`, transient retry không retry lỗi xác thực, tests PASS
+- [x] `P02.04` Xây dựng khung kết nối nền tảng cho NETCONF, RESTCONF và Vendor API Connector. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: `transports/netconf/connector.py`, `transports/restconf/connector.py`, `transports/vendor_api/connector.py` kèm `httpx.MockTransport` và mock NETCONF backend PASS
+- [x] `P02.05` Xây dựng Connection Session Manager và Console Session Manager nội bộ để không phụ thuộc PuTTY hay Tera Term. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `transports/session_manager/manager.py` tích hợp vào `AppContainer.session_manager` và persistence `device_sessions`
+- [x] `P02.06` Cài đặt đầy đủ Connection State, Connection Timeout, Retry Policy, Session Timeout, Reconnect Strategy và Session Lock. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `transports/base.py`, `run_with_retry`, exclusive target lock sinh `ConflictError`, `reconnect`, `execute_config` kiểm duyệt `ApprovalModel`
+- [x] `P02.07` Xây dựng Secure Transcript Handling lọc sạch mật khẩu và dữ liệu nhạy cảm trước khi lưu hoặc hiển thị. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `SecureTranscriptWriter` tích hợp `SecretRedactor`, xác minh 0 byte secret lọt vào tệp transcript
+- [x] `P02.08` Kiểm thử với mock serial device, mock SSH device, các tình huống lỗi kết nối và xác minh log redaction. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `tests/unit/test_phase2_transports_and_sessions.py`, full suite 27/27 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 63 file
 
-**Tiêu chí nghiệm thu Phase 2**: Phát hiện chính xác cổng COM, kết nối thành công với mock Serial và mock SSH, xử lý lỗi và timeout đúng chuẩn, quản lý độc quyền session và không rò rỉ credentials vào log.
+**Tiêu chí nghiệm thu Phase 2**: Phát hiện chính xác cổng COM, kết nối thành công với mock Serial và mock SSH, xử lý lỗi và timeout đúng chuẩn, quản lý độc quyền session và không rò rỉ credentials vào log. -> **ĐÃ ĐẠT**
 
 ### Phase 3 - Device Driver Framework
 - [ ] `P03.01` Xây dựng Generic Driver SDK với hợp đồng sạch tách biệt khỏi Configuration Engine: `identify_device()`, `connect()`, `disconnect()`, `collect_facts()`, `discover_interfaces()`, `discover_vlans()`, `discover_neighbors()`, `get_running_config()`, `validate_vendor_syntax()`, `backup_config()`, `apply_config()`, `verify_state()`, `restore_config()`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
@@ -360,8 +360,9 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 2026-12-06 | `INIT.02` | `-` | Chốt và đồng bộ 5 tài liệu nền: `README.md`, `docs/PROGRESS.md`, `docs/ARCHITECTURE.md`, `docs/SKILL_SPECIFICATION.md`, `docs/WORKFLOW_SPECIFICATION.md` tích hợp 7 nâng cấp kiến trúc và mốc `MILESTONE-SKILLS-E2E` | `65ad821` |
 | 2026-12-06 | `P00.01-P00.11` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 0: `pyproject.toml`, `.venv`, settings, exceptions, `SecretRedactor`, structured JSON logging, `CredentialVaultService`, policy L0-L3, 31 bảng SQLite + Alembic `77bca982e483`, `AuditLogService`, Skill Manifest schema + 2 YAML manifests, Application Service contracts, 5 tài liệu Phase 0; `pytest` 17/17 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 36 file | `5ccc072`, `0354e61`, `857b6f9`, `6bb8604` |
 | 2026-12-06 | `P01.01-P01.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Giai đoạn 1 và Phase 1 Vertical Slice: `ProjectService`, `WorkflowService` 8 trạng thái bền vững, `AppContainer`, FastAPI `/api/v1/*`, React + TypeScript + Vite Local Web App, khôi phục workflow sau restart; tích hợp lũy tiến `Phase 0 + Phase 1` đạt 20/20 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 48 file, `vite build` sạch | `3a33cb7`, `f5a2c11`, `c309e70` |
+| 2026-12-06 | `P02.01-P02.08` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 2 Device Connection Engine: Windows COM detection, Serial `pySerial`, SSH, NETCONF, RESTCONF, Vendor API, `ConnectionSessionManager` khóa độc quyền COM, `SecureTranscriptWriter` redaction và approval check DB; tích hợp lũy tiến `Phase 0 + 1 + 2` đạt 27/27 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 63 file | `-` |
 
 ### Cảnh báo kỹ thuật và Blockers đang mở
 
 - **Môi trường phần cứng và đóng gói**: Chưa gắn thiết bị vật lý hoặc simulator GNS3/EVE-NG; `rustc` và `cargo` chưa cài trên máy phát triển nên Phase 1 đến Phase 13 ưu tiên chạy Local Web App với FastAPI + React/Vite.
-- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Giai đoạn 2 - Core Network Engineering**, khởi đầu với **Phase 2 - Device Connection Engine** gồm phát hiện cổng COM Windows, quản lý độc quyền Serial/USB session, SSH connector qua Scrapli/Netmiko, timeout/retry/reconnect và Secure Transcript Handling.
+- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 3 - Device Driver Framework** gồm Generic Driver SDK 13 phương thức sạch tách khỏi Configuration Engine, Driver & Capability Registry, bộ Driver Wave 1 Cisco/MikroTik/Fortinet, khung Wave 2 và tài liệu `docs/DRIVER_SDK.md`.

@@ -20,6 +20,7 @@ from database.session import create_db_engine, create_session_factory
 from security.audit.audit_logger import AuditLogService
 from security.credentials.vault import CredentialBackend, CredentialVaultService
 from security.redaction.redactor import SecretRedactor
+from transports.session_manager.manager import ConnectionSessionManager
 
 logger = logging.getLogger("nea.core.container")
 
@@ -62,6 +63,13 @@ class AppContainer:
             audit_service=self.audit_service,
             redactor=self.redactor,
         )
+        self.session_manager = ConnectionSessionManager(
+            transcripts_dir=self.settings.transcripts_dir,
+            redactor=self.redactor,
+            vault_service=self.vault_service,
+            session_factory=self.session_factory,
+            audit_service=self.audit_service,
+        )
         self.recovered_workflows: list[WorkflowSummaryDTO] = []
         self._started = False
 
@@ -81,7 +89,8 @@ class AppContainer:
         self._started = True
 
     def shutdown(self) -> None:
-        """Cleanly dispose database connections and flush logger handlers."""
+        """Cleanly close transport sessions, dispose DB connections, and flush handlers."""
+        self.session_manager.close_all()
         self.engine.dispose()
         self._started = False
 
