@@ -1,0 +1,31 @@
+name: Trien khai He thong Camera Nhieu Tang (Mau)
+description: >-
+  Day cau hinh theo thu tu tu tang access xa nhat (tang 3, tang 2) ve Core Switch de tranh
+  dut ket noi SSH quan tri giua chung. Day la file mau khong chua mat khau that.
+environment: lab
+steps:
+  - step_id: floor3
+    device_name: floor3-sw
+    config_file: floor3-sw.cfg
+    verify_commands:
+      - show vlan brief
+      - show power inline
+
+  - step_id: floor2
+    device_name: floor2-sw
+    config_file: floor2-sw.cfg
+    verify_commands:
+      - show vlan brief
+      - show power inline
+
+  - step_id: core
+    device_name: core-sw
+    config_file: core-sw.cfg
+    depends_on:
+      - floor3
+      - floor2
+    enable_safety_timer: true
+    verify_commands:
+      - show vlan brief
+      - show ip interface brief
+      - show cdp neighbors detail

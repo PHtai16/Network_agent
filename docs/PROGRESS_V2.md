@@ -23,8 +23,8 @@ Tài liệu này theo dõi quá trình chuyển đổi Network Engineer Agent sa
 | `V2.2` | Read-Only Command Guard, nâng cấp Serial/SSH, SSH Jump và `FieldDeviceInventory` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `cdd014b` |
 | `V2.3` | Bộ 9 sổ tay hãng tại `references/vendors/`, `INDEX.yaml`, ghi chú thực địa và `FieldDocStore` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `8e585d2` |
 | `V2.4` | `AntiLockoutAnalyzer`, `ConfigurationEngine` động, `FieldOperationsService` DAG và Field MCP Server | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `339c3f5` |
-| `V2.5` | Offline Field CLI `nea` gồm `ports`, `devices`, `triage`, `backup`, `bootstrap`, `deploy`, `docs`, `ui` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (V2.5) |
-| `V2.6` | Antigravity Plugin `plugin/nea-network/`, script cài đặt, bộ mẫu Camera nhiều tầng và Lab Guide | `PENDING` | `NOT_IMPLEMENTED` | `-` |
+| `V2.5` | Offline Field CLI `nea` gồm `ports`, `devices`, `triage`, `backup`, `bootstrap`, `deploy`, `docs`, `ui` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `4c2b51a` |
+| `V2.6` | Antigravity Plugin `plugin/nea-network/`, script cài đặt, bộ mẫu Camera nhiều tầng và Lab Guide | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (V2.6) |
 
 ## 3. Ma trận Hỗ trợ Hãng và Hệ điều hành
 

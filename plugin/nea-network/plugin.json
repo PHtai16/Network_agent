@@ -1,0 +1,21 @@
+{
+  "name": "nea-network",
+  "displayName": "NEA Network Engineer Assistant",
+  "version": "2.0.0",
+  "description": "Trợ lý kỹ sư mạng cá nhân trên Windows qua Serial Console, SSH, SSH Jump, hồ sơ đa hãng và triển khai an toàn.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "PHtai16",
+    "url": "https://github.com/PHtai16/Network_agent"
+  },
+  "homepage": "https://github.com/PHtai16/Network_agent",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PHtai16/Network_agent"
+  },
+  "suggestedPrompts": [
+    "Mạng đang có sự cố, kiểm tra cổng COM hoặc SSH để tìm nguyên nhân gốc",
+    "Kiểm tra cấu hình đang chạy và chuẩn bị diff cấu hình VLAN/PoE Camera an toàn",
+    "Lập kế hoạch triển khai cấu hình nhiều tầng theo thứ tự chống tự khóa SSH"
+  ]
+}
