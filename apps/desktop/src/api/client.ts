@@ -226,13 +226,45 @@ export interface ApprovalRecordDTO {
   project_id: string;
   workflow_id: string;
   device_id: string | null;
+  device_hostname?: string | null;
   config_version_id: string | null;
+  config_version_number?: number | null;
   approval_level: string;
   diff_hash: string;
+  diff_text?: string | null;
+  risk_summary?: string;
   status: string;
   approved_by: string | null;
   approved_at: string | null;
   invalidated_at: string | null;
+}
+
+export interface LiveEventDTO {
+  event_id: string;
+  project_id: string | null;
+  workflow_id: string | null;
+  task_id: string | null;
+  device_id: string | null;
+  event_type: string;
+  severity: "INFO" | "WARNING" | "ERROR";
+  payload: Record<string, unknown>;
+  timestamp: string;
+}
+
+export interface SkillRunDTO {
+  id: string;
+  project_id: string;
+  skill_id: string;
+  skill_version: string;
+  workflow_id: string;
+  status: string;
+  current_stage: string;
+  total_stages: number;
+  completed_stages: string[];
+  inputs: Record<string, unknown>;
+  outputs: Record<string, unknown>;
+  started_at: string;
+  completed_at: string | null;
 }
 
 export interface DeploymentStepDTO {
@@ -412,7 +444,12 @@ export const neaApi = {
   decideApproval: (
     projectId: string,
     approvalId: string,
-    payload: { action: "approve" | "reject" | "request_revision"; actor?: string; reason?: string }
+    payload: {
+      action: "approve" | "reject" | "request_revision";
+      actor?: string;
+      expected_diff_hash?: string;
+      reason?: string;
+    }
   ) =>
     requestJson<ApprovalRecordDTO>(
       `/api/v1/projects/${projectId}/approvals/${approvalId}/decide`,
@@ -423,4 +460,13 @@ export const neaApi = {
     ),
   listDeployments: (projectId: string) =>
     requestJson<DeploymentResultDTO[]>(`/api/v1/projects/${projectId}/deployments`),
+  listSkillRuns: (projectId: string) =>
+    requestJson<SkillRunDTO[]>(`/api/v1/projects/${projectId}/skill-runs`),
 };
+
+export function buildEventsWebSocketUrl(projectId: string): string {
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}/api/v1/ws/events?project_id=${encodeURIComponent(
+    projectId
+  )}&replay=true`;
+}

@@ -2,11 +2,13 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
   ApprovalRecordDTO,
   AuditRecord,
+  buildEventsWebSocketUrl,
   ConfigBackupDTO,
   DeploymentResultDTO,
   DeviceDTO,
   HealthStatus,
   HypothesisRecord,
+  LiveEventDTO,
   ManagedSessionInfo,
   neaApi,
   ProjectSummary,
@@ -70,6 +72,9 @@ export function App() {
   const [configBackups, setConfigBackups] = useState<ConfigBackupDTO[]>([]);
   const [approvals, setApprovals] = useState<ApprovalRecordDTO[]>([]);
   const [deployments, setDeployments] = useState<DeploymentResultDTO[]>([]);
+  const [liveEvents, setLiveEvents] = useState<LiveEventDTO[]>([]);
+  const [wsStatus, setWsStatus] = useState<"disconnected" | "connected">("disconnected");
+  const [approvalReasons, setApprovalReasons] = useState<Record<string, string>>({});
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("workflows");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -174,6 +179,44 @@ export function App() {
     }
     void loadProjectData(selectedProjectId);
   }, [selectedProjectId, loadProjectData]);
+
+  useEffect(() => {
+    if (!selectedProjectId) {
+      setLiveEvents([]);
+      setWsStatus("disconnected");
+      return;
+    }
+    let cancelled = false;
+    setLiveEvents([]);
+    const ws = new WebSocket(buildEventsWebSocketUrl(selectedProjectId));
+    ws.onopen = () => {
+      if (!cancelled) setWsStatus("connected");
+    };
+    ws.onclose = () => {
+      if (!cancelled) setWsStatus("disconnected");
+    };
+    ws.onerror = () => {
+      if (!cancelled) setWsStatus("disconnected");
+    };
+    ws.onmessage = (evt) => {
+      if (cancelled) return;
+      try {
+        const parsed = JSON.parse(String(evt.data)) as LiveEventDTO;
+        setLiveEvents((prev) => {
+          if (prev.some((item) => item.event_id === parsed.event_id)) {
+            return prev;
+          }
+          return [parsed, ...prev].slice(0, 50);
+        });
+      } catch {
+        // ignore malformed websocket event payloads
+      }
+    };
+    return () => {
+      cancelled = true;
+      ws.close();
+    };
+  }, [selectedProjectId]);
 
   useEffect(() => {
     if (!selectedWorkflowId) {
@@ -856,51 +899,113 @@ export function App() {
                             <span className="state-badge">{appItem.status}</span>
                           </div>
                           <p className="muted">
-                            Device: {appItem.device_id ?? "Project"} · Hash:{" "}
-                            {appItem.diff_hash.slice(0, 14)}
+                            Device: {appItem.device_hostname ?? appItem.device_id ?? "Project"}
+                            {appItem.config_version_number != null
+                              ? ` · v${appItem.config_version_number}`
+                              : ""}{" "}
+                            · Hash: {appItem.diff_hash.slice(0, 14)}
                           </p>
+                          {appItem.risk_summary && (
+                            <p className="muted">Risk: {appItem.risk_summary}</p>
+                          )}
+                          {(appItem.approved_by || appItem.invalidated_at) && (
+                            <p className="muted">
+                              {appItem.approved_by ? `Actor: ${appItem.approved_by}` : ""}
+                              {appItem.approved_at
+                                ? ` · Approved: ${new Date(appItem.approved_at).toLocaleString()}`
+                                : ""}
+                              {appItem.invalidated_at
+                                ? ` · Invalidated: ${new Date(
+                                    appItem.invalidated_at
+                                  ).toLocaleString()}`
+                                : ""}
+                            </p>
+                          )}
+                          {appItem.diff_text && (
+                            <pre className="checkpoint-box">{appItem.diff_text}</pre>
+                          )}
                           {appItem.status === "pending" && (
-                            <div className="transition-row">
-                              <button
-                                type="button"
-                                className="btn-chip"
-                                onClick={async () => {
-                                  if (!selectedProjectId) return;
-                                  await neaApi.decideApproval(selectedProjectId, appItem.id, {
-                                    action: "approve",
-                                  });
-                                  await loadProjectData(selectedProjectId);
-                                }}
-                              >
-                                Approve
-                              </button>
-                              <button
-                                type="button"
-                                className="btn-chip"
-                                onClick={async () => {
-                                  if (!selectedProjectId) return;
-                                  await neaApi.decideApproval(selectedProjectId, appItem.id, {
-                                    action: "reject",
-                                  });
-                                  await loadProjectData(selectedProjectId);
-                                }}
-                              >
-                                Reject
-                              </button>
-                              <button
-                                type="button"
-                                className="btn-chip"
-                                onClick={async () => {
-                                  if (!selectedProjectId) return;
-                                  await neaApi.decideApproval(selectedProjectId, appItem.id, {
-                                    action: "request_revision",
-                                  });
-                                  await loadProjectData(selectedProjectId);
-                                }}
-                              >
-                                Request Revision
-                              </button>
-                            </div>
+                            <>
+                              <input
+                                type="text"
+                                placeholder="Decision reason or revision note (optional)"
+                                value={approvalReasons[appItem.id] ?? ""}
+                                onChange={(e) =>
+                                  setApprovalReasons((prev) => ({
+                                    ...prev,
+                                    [appItem.id]: e.target.value,
+                                  }))
+                                }
+                              />
+                              <div className="transition-row">
+                                <button
+                                  type="button"
+                                  className="btn-chip"
+                                  onClick={async () => {
+                                    if (!selectedProjectId) return;
+                                    setError(null);
+                                    try {
+                                      await neaApi.decideApproval(selectedProjectId, appItem.id, {
+                                        action: "approve",
+                                        expected_diff_hash: appItem.diff_hash,
+                                        reason: approvalReasons[appItem.id] ?? "",
+                                      });
+                                      await loadProjectData(selectedProjectId);
+                                    } catch (err) {
+                                      setError(
+                                        err instanceof Error ? err.message : "Approval failed"
+                                      );
+                                    }
+                                  }}
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-chip"
+                                  onClick={async () => {
+                                    if (!selectedProjectId) return;
+                                    setError(null);
+                                    try {
+                                      await neaApi.decideApproval(selectedProjectId, appItem.id, {
+                                        action: "reject",
+                                        reason: approvalReasons[appItem.id] ?? "",
+                                      });
+                                      await loadProjectData(selectedProjectId);
+                                    } catch (err) {
+                                      setError(
+                                        err instanceof Error ? err.message : "Rejection failed"
+                                      );
+                                    }
+                                  }}
+                                >
+                                  Reject
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-chip"
+                                  onClick={async () => {
+                                    if (!selectedProjectId) return;
+                                    setError(null);
+                                    try {
+                                      await neaApi.decideApproval(selectedProjectId, appItem.id, {
+                                        action: "request_revision",
+                                        reason: approvalReasons[appItem.id] ?? "",
+                                      });
+                                      await loadProjectData(selectedProjectId);
+                                    } catch (err) {
+                                      setError(
+                                        err instanceof Error
+                                          ? err.message
+                                          : "Request revision failed"
+                                      );
+                                    }
+                                  }}
+                                >
+                                  Request Revision
+                                </button>
+                              </div>
+                            </>
                           )}
                         </li>
                       ))}
@@ -923,6 +1028,28 @@ export function App() {
                               #{st.sequence_order} [{st.status}] {st.result_summary}
                             </span>
                           ))}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <h3>
+                    Live Event Stream ({liveEvents.length}) · {wsStatus}
+                  </h3>
+                  {liveEvents.length === 0 ? (
+                    <p className="muted">Waiting for live workflow/deployment events...</p>
+                  ) : (
+                    <ul className="event-list">
+                      {liveEvents.map((evt) => (
+                        <li key={evt.event_id} className="event-item">
+                          <span className="event-type">
+                            [{evt.severity}] {evt.event_type}
+                          </span>
+                          <span className="muted">
+                            {new Date(evt.timestamp).toLocaleString()}
+                            {evt.device_id ? ` · ${evt.device_id}` : ""}
+                          </span>
+                          <code>{JSON.stringify(evt.payload)}</code>
                         </li>
                       ))}
                     </ul>

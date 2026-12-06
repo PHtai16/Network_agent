@@ -13,9 +13,17 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from core.approval.service import ApprovalService
 from core.event_bus.bus import EventBus, EventSeverity, LiveEvent
-from core.exceptions import ApprovalRequiredError, NotFoundError
+from core.exceptions import (
+    ApprovalInvalidatedError,
+    ApprovalRequiredError,
+    NotFoundError,
+    ValidationError,
+)
 from core.workflow.dependency_graph import DependencyGraph, DependencyTaskNode
+from core.workflow.engine import WorkflowService, WorkflowStatus
 from database.models.entities import (
+    ApprovalModel,
+    ConfigurationModel,
     ConfigurationVersionModel,
     DeploymentModel,
     DeploymentStepModel,
@@ -34,6 +42,7 @@ from security.access_control.permissions import (
     evaluate_action_policy,
 )
 from security.audit.audit_logger import AuditLogService
+from security.redaction.redactor import SecretRedactor
 from transports.base import ConnectionConfig, DeviceTransport
 from transports.session_manager.manager import ConnectionSessionManager
 
@@ -110,6 +119,8 @@ class DeploymentEngine:
         session_manager: ConnectionSessionManager,
         audit_service: AuditLogService | None = None,
         event_bus: EventBus | None = None,
+        workflow_service: WorkflowService | None = None,
+        redactor: SecretRedactor | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._approvals = approval_service
@@ -118,6 +129,14 @@ class DeploymentEngine:
         self._sessions = session_manager
         self._audit = audit_service
         self._event_bus = event_bus
+        self._workflows = workflow_service
+        self._redactor = redactor
+
+    def _sanitize(self, text: str) -> str:
+        """Scrub sensitive tokens from error summaries and logs."""
+        if self._redactor is None:
+            return text
+        return self._redactor.redact_text(text)
 
     def reject_unapproved_raw_commands(
         self,
@@ -147,6 +166,32 @@ class DeploymentEngine:
                 raise NotFoundError(
                     f"Workflow '{request.workflow_id}' not found in project '{request.project_id}'"
                 )
+            primary_app = db.get(ApprovalModel, request.primary_approval_id)
+            if (
+                primary_app is None
+                or primary_app.project_id != request.project_id
+                or primary_app.workflow_id != request.workflow_id
+            ):
+                raise ApprovalRequiredError(
+                    f"Primary approval '{request.primary_approval_id}' not found for workflow"
+                )
+            if primary_app.status == "invalidated":
+                raise ApprovalInvalidatedError(
+                    f"Primary approval '{request.primary_approval_id}' has been invalidated"
+                )
+            if primary_app.status != "approved":
+                raise ApprovalRequiredError(
+                    f"Primary approval '{request.primary_approval_id}' status is "
+                    f"'{primary_app.status}', not 'approved'"
+                )
+
+        seen_keys: set[str] = set()
+        for item in request.items:
+            if item.idempotency_key in seen_keys:
+                raise ValidationError(
+                    f"Duplicate idempotency_key in deployment request: '{item.idempotency_key}'"
+                )
+            seen_keys.add(item.idempotency_key)
 
         # Validate Policy & Approval BEFORE creating deployment or connecting to devices
         items_by_task = {item.task_id: item for item in request.items}
@@ -174,6 +219,22 @@ class DeploymentEngine:
                     raise NotFoundError(
                         f"ConfigurationVersion not found: {item.config_version_id}"
                     )
+                cfg = db.get(ConfigurationModel, ver.configuration_id)
+                if cfg is None or cfg.project_id != request.project_id:
+                    raise NotFoundError(
+                        f"ConfigurationVersion '{item.config_version_id}' "
+                        f"not found in project '{request.project_id}'"
+                    )
+                if cfg.device_id != item.device_id:
+                    raise ValidationError(
+                        f"ConfigurationVersion '{item.config_version_id}' belongs to "
+                        f"device '{cfg.device_id}', not '{item.device_id}'"
+                    )
+                if not ver.preflight_passed:
+                    raise ValidationError(
+                        f"ConfigurationVersion '{item.config_version_id}' "
+                        "failed preflight checks"
+                    )
                 if dev is None or dev.project_id != request.project_id:
                     raise NotFoundError(
                         f"Device '{item.device_id}' not found in project '{request.project_id}'"
@@ -187,6 +248,8 @@ class DeploymentEngine:
                 device_id=item.device_id,
                 config_version_id=item.config_version_id,
                 diff_hash=diff_hash,
+                project_id=request.project_id,
+                workflow_id=request.workflow_id,
             )
             policy_decision = evaluate_action_policy(
                 category=item.action_category,
@@ -221,6 +284,7 @@ class DeploymentEngine:
             )
             db.flush()
 
+        dag.persist_tasks(self._session_factory, workflow_id=request.workflow_id)
         step_dtos: list[DeploymentStepDTO] = []
         any_failed = False
 
@@ -253,6 +317,9 @@ class DeploymentEngine:
                 )
                 continue
 
+            dag.mark_running(node.task_id)
+            dag.persist_tasks(self._session_factory, workflow_id=request.workflow_id)
+
             vendor, rendered_text, approval_id = loaded_configs[node.task_id]
             driver = self._drivers.get_driver(vendor, session_manager=self._sessions)
             transport = transport_factory(item.connection_config) if transport_factory else None
@@ -275,6 +342,7 @@ class DeploymentEngine:
                 lines = [ln for ln in rendered_text.splitlines() if ln.strip()]
                 driver.apply_config(session_id, lines, approval_token_id=approval_id)
                 dag.mark_completed(node.task_id)
+                dag.persist_tasks(self._session_factory, workflow_id=request.workflow_id)
                 step_dtos.append(
                     self._save_step(
                         deployment_id=deployment_id,
@@ -295,14 +363,16 @@ class DeploymentEngine:
                 )
             except Exception as exc:
                 any_failed = True
-                dag.mark_failed(node.task_id, str(exc))
+                safe_err = self._sanitize(str(exc))
+                dag.mark_failed(node.task_id, safe_err)
+                dag.persist_tasks(self._session_factory, workflow_id=request.workflow_id)
                 step_dtos.append(
                     self._save_step(
                         deployment_id=deployment_id,
                         device_id=item.device_id,
                         sequence_order=order_idx,
                         status="FAILED",
-                        summary=f"Deployment error: {exc}",
+                        summary=f"Deployment error: {safe_err}",
                     )
                 )
                 self._emit_event(
@@ -312,11 +382,19 @@ class DeploymentEngine:
                     device_id=item.device_id,
                     event_type="deployment.step_failed",
                     severity=EventSeverity.ERROR,
-                    payload={"error": str(exc)},
+                    payload={"error": safe_err},
                 )
             finally:
                 if session_id is not None:
-                    driver.disconnect(session_id)
+                    try:
+                        driver.disconnect(session_id)
+                    except Exception as disc_exc:
+                        logger.warning(
+                            "Failed disconnecting session %s for device %s: %s",
+                            session_id,
+                            item.device_id,
+                            self._sanitize(str(disc_exc)),
+                        )
 
         dag.persist_tasks(self._session_factory, workflow_id=request.workflow_id)
         final_status = "FAILED" if any_failed else "COMPLETED"
@@ -347,6 +425,96 @@ class DeploymentEngine:
             started_at=started_at,
             completed_at=completed_at,
         )
+
+    def recover_interrupted_deployments(self) -> list[DeploymentResultDTO]:
+        """Mark interrupted mid-write deployments on startup and block unfinished tasks."""
+        affected: list[tuple[str, str, str]] = []
+        results: list[DeploymentResultDTO] = []
+        now = datetime.now(UTC)
+
+        with session_scope(self._session_factory) as db:
+            running_deps = db.scalars(
+                select(DeploymentModel).where(DeploymentModel.status == "RUNNING")
+            ).all()
+            for dep in running_deps:
+                dep.status = "INTERRUPTED"
+                dep.completed_at = now
+                running_tasks = db.scalars(
+                    select(WorkflowTaskModel).where(
+                        WorkflowTaskModel.workflow_id == dep.workflow_id,
+                        WorkflowTaskModel.status == WorkflowStatus.RUNNING.value,
+                    )
+                ).all()
+                for task in running_tasks:
+                    task.status = WorkflowStatus.BLOCKED.value
+                    task.error_message = (
+                        "Interrupted mid-deployment on restart; "
+                        "verify device state before resuming"
+                    )
+                steps = db.scalars(
+                    select(DeploymentStepModel)
+                    .where(DeploymentStepModel.deployment_id == dep.id)
+                    .order_by(DeploymentStepModel.sequence_order.asc())
+                ).all()
+                affected.append((dep.project_id, dep.workflow_id, dep.id))
+                results.append(
+                    DeploymentResultDTO(
+                        id=dep.id,
+                        project_id=dep.project_id,
+                        workflow_id=dep.workflow_id,
+                        approval_id=dep.approval_id,
+                        status=dep.status,
+                        started_at=dep.started_at,
+                        completed_at=dep.completed_at,
+                        steps=[
+                            DeploymentStepDTO(
+                                id=s.id,
+                                device_id=s.device_id,
+                                sequence_order=s.sequence_order,
+                                status=s.status,
+                                result_summary=s.result_summary,
+                            )
+                            for s in steps
+                        ],
+                    )
+                )
+
+        seen_workflows: set[str] = set()
+        for project_id, workflow_id, dep_id in affected:
+            if self._workflows is not None and workflow_id not in seen_workflows:
+                seen_workflows.add(workflow_id)
+                wf_detail = self._workflows.get_workflow(workflow_id)
+                if wf_detail.status == WorkflowStatus.RUNNING.value:
+                    self._workflows.transition_workflow(
+                        workflow_id=workflow_id,
+                        target_status=WorkflowStatus.BLOCKED,
+                        actor="system_recovery",
+                        reason=(
+                            "Deployment interrupted prior to restart; "
+                            "verify device state before resuming"
+                        ),
+                    )
+            if self._audit is not None:
+                self._audit.record(
+                    actor="deployment_engine",
+                    action="deployment.interrupted_recovered",
+                    resource_type="deployment",
+                    resource_id=dep_id,
+                    outcome="warning",
+                    project_id=project_id,
+                    details={"workflow_id": workflow_id, "status": "INTERRUPTED"},
+                )
+            if self._event_bus is not None:
+                self._event_bus.publish(
+                    LiveEvent(
+                        project_id=project_id,
+                        workflow_id=workflow_id,
+                        event_type="deployment.interrupted_recovered",
+                        severity=EventSeverity.WARNING,
+                        payload={"deployment_id": dep_id, "status": "INTERRUPTED"},
+                    )
+                )
+        return results
 
     def list_deployments(self, project_id: str) -> list[DeploymentResultDTO]:
         """List all deployments and their ordered steps for ``project_id``."""

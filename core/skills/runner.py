@@ -12,39 +12,46 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from core.event_bus.bus import EventBus, EventSeverity, LiveEvent
-from core.exceptions import NotFoundError, ValidationError
+from core.exceptions import (
+    ApprovalRequiredError,
+    AuthorizationError,
+    NotFoundError,
+    ValidationError,
+)
+from core.skills.manifest import ApprovalGateSpec, SkillManifest
 from core.skills.registry import SkillRegistry
 from core.workflow.engine import WorkflowService, WorkflowStatus
-from database.models.entities import ProjectModel, SkillRunModel, WorkflowModel
+from database.models.entities import ApprovalModel, ProjectModel, SkillRunModel, WorkflowModel
 from database.session import session_scope
 from security.audit.audit_logger import AuditLogService
+from security.redaction.redactor import SecretRedactor
 
 INCIDENT_INVESTIGATION_STAGES: tuple[str, ...] = (
-    "Incident Intake",
-    "Scope Definition",
-    "Seed Connection",
-    "Multi-hop Discovery",
+    "Intake",
+    "Discovery",
     "Evidence Collection",
-    "Adaptive Hypothesis Loop",
+    "Hypothesis Generation",
+    "Adaptive Investigation",
     "Root Cause Analysis",
-    "Remediation Planning",
-    "Approval Gate",
-    "Post-Remediation Validation",
+    "Remediation Proposal",
+    "Human Approval",
+    "Remediation",
+    "Verification",
 )
 
 NETWORK_DEPLOYMENT_STAGES: tuple[str, ...] = (
     "Project Import",
-    "Requirement Validation",
-    "Human Confirmation",
     "Network Design",
-    "Expected Topology",
+    "Configuration Preparation",
     "Site Discovery",
     "Reconciliation",
-    "Configuration Rendering",
-    "Preflight & Diff Review",
+    "Deployment Planning",
+    "Preflight & Backup",
     "Human Approval",
-    "Dependency Deployment",
-    "Validation & Documentation",
+    "Staged Deployment",
+    "Validation",
+    "Documentation",
+    "Handover",
 )
 
 
@@ -77,12 +84,14 @@ class SkillRunner:
         workflow_service: WorkflowService,
         audit_service: AuditLogService | None = None,
         event_bus: EventBus | None = None,
+        redactor: SecretRedactor | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._registry = skill_registry
         self._workflows = workflow_service
         self._audit = audit_service
         self._event_bus = event_bus
+        self._redactor = redactor
 
     def get_stages_for_skill(self, skill_id: str) -> tuple[str, ...]:
         """Return canonical ordered workflow stages defined for a registered Skill."""
@@ -91,6 +100,61 @@ class SkillRunner:
         if skill_id == "network-deployment":
             return NETWORK_DEPLOYMENT_STAGES
         return ("Initialize", "Analyze", "Execute", "Verify", "Complete")
+
+    def check_tool_allowed(self, skill_id: str, tool_name: str) -> None:
+        """Enforce manifest ``allowed_tools`` boundary for a Skill execution."""
+        manifest = self._registry.get(skill_id)
+        for allowed in manifest.allowed_tools:
+            if tool_name == allowed:
+                return
+            if "." not in allowed and tool_name.startswith(f"{allowed}."):
+                return
+        raise AuthorizationError(
+            f"Skill '{skill_id}' is not permitted to invoke tool '{tool_name}'"
+        )
+
+    def check_vendor_supported(self, skill_id: str, vendor: str) -> str:
+        """Validate target vendor against the Skill's ``supported_device_matrix``."""
+        manifest = self._registry.get(skill_id)
+        normalized = vendor.strip().lower()
+        wave_1 = {v.strip().lower() for v in manifest.supported_device_matrix.wave_1}
+        wave_2 = {v.strip().lower() for v in manifest.supported_device_matrix.wave_2}
+        if normalized in wave_1:
+            return "wave_1"
+        if normalized in wave_2:
+            raise ValidationError(
+                f"Vendor '{normalized}' is declared in Wave 2 for skill '{skill_id}' "
+                "and is not yet implemented"
+            )
+        raise ValidationError(
+            f"Vendor '{normalized}' is not supported by skill '{skill_id}'"
+        )
+
+    def get_stage_approval_gates(
+        self, skill_id: str, stage_name: str
+    ) -> list[ApprovalGateSpec]:
+        """Return approval gates declared in the manifest matching ``stage_name``."""
+        manifest = self._registry.get(skill_id)
+        matched: list[ApprovalGateSpec] = []
+        for gate in manifest.approval_gates:
+            if gate.stage == stage_name:
+                matched.append(gate)
+            elif (
+                skill_id == "incident-investigation"
+                and stage_name in {"Human Approval", "Remediation"}
+                and gate.gate_id == "remediation_approval"
+            ):
+                matched.append(gate)
+        return matched
+
+    def match_skills_by_intent(self, intent: str) -> list[SkillManifest]:
+        """Return registered Skill manifests matching a trigger intent."""
+        normalized = intent.strip().lower()
+        return [
+            manifest
+            for manifest in self._registry.list_all()
+            if normalized in {i.lower() for i in manifest.trigger_conditions.intents}
+        ]
 
     def start_skill_run(
         self,
@@ -110,6 +174,11 @@ class SkillRunner:
                 )
 
         stages = self.get_stages_for_skill(skill_id)
+        safe_inputs = (
+            self._redactor.redact_mapping({"project_id": project_id, **inputs})
+            if self._redactor is not None
+            else {"project_id": project_id, **inputs}
+        )
         run_id = str(uuid.uuid4())
         with session_scope(self._session_factory) as db:
             if db.get(ProjectModel, project_id) is None:
@@ -121,7 +190,7 @@ class SkillRunner:
                     skill_id=manifest.id,
                     skill_version=manifest.version,
                     status=WorkflowStatus.RUNNING.value,
-                    inputs_json=json.dumps({"project_id": project_id, **inputs}),
+                    inputs_json=json.dumps(safe_inputs),
                     outputs_json=json.dumps({"completed_stages": [], "outputs": {}}),
                 )
             )
@@ -188,6 +257,13 @@ class SkillRunner:
             )
             if wf_row is None:
                 raise NotFoundError(f"Linked Workflow missing for SkillRun: {skill_run_id}")
+            skill_id = run_row.skill_id
+            valid_stages = self.get_stages_for_skill(skill_id)
+            if stage_name not in valid_stages:
+                raise ValidationError(
+                    f"Unknown stage '{stage_name}' for skill '{skill_id}'. "
+                    f"Valid stages: {list(valid_stages)}"
+                )
             workflow_id = wf_row.id
             project_id = run_row.project_id
             payload = json.loads(run_row.outputs_json)
@@ -196,17 +272,30 @@ class SkillRunner:
                 completed.append(stage_name)
             outputs_map: dict[str, Any] = dict(payload.get("outputs", {}))
             if stage_outputs:
-                outputs_map[stage_name] = stage_outputs
-            run_row.outputs_json = json.dumps(
-                {"completed_stages": completed, "outputs": outputs_map}
+                clean_outputs = (
+                    self._redactor.redact_mapping(stage_outputs)
+                    if self._redactor is not None
+                    else stage_outputs
+                )
+                outputs_map[stage_name] = clean_outputs
+
+            requires_execution_approval = workflow_status == WorkflowStatus.RUNNING and (
+                (skill_id == "incident-investigation" and stage_name == "Remediation")
+                or (skill_id == "network-deployment" and stage_name == "Staged Deployment")
             )
-            run_row.status = workflow_status.value
-            if workflow_status in {
-                WorkflowStatus.COMPLETED,
-                WorkflowStatus.FAILED,
-                WorkflowStatus.CANCELLED,
-            }:
-                run_row.completed_at = datetime.now(UTC)
+            if requires_execution_approval:
+                approved_ticket = db.scalar(
+                    select(ApprovalModel).where(
+                        ApprovalModel.workflow_id == workflow_id,
+                        ApprovalModel.status == "approved",
+                        ApprovalModel.approval_level.in_(("L2", "L3")),
+                    )
+                )
+                if approved_ticket is None:
+                    raise ApprovalRequiredError(
+                        f"Stage '{stage_name}' for skill '{skill_id}' requires an approved "
+                        "L2 or L3 approval ticket"
+                    )
 
         current_wf = self._workflows.get_workflow(workflow_id)
         if current_wf.status != workflow_status:
@@ -225,6 +314,20 @@ class SkillRunner:
                     cp = json.loads(wf.checkpoint_json)
                     cp["completed_stages"] = completed
                     wf.checkpoint_json = json.dumps(cp)
+
+        with session_scope(self._session_factory) as db:
+            run_row = db.get(SkillRunModel, skill_run_id)
+            if run_row is not None:
+                run_row.outputs_json = json.dumps(
+                    {"completed_stages": completed, "outputs": outputs_map}
+                )
+                run_row.status = workflow_status.value
+                if workflow_status in {
+                    WorkflowStatus.COMPLETED,
+                    WorkflowStatus.FAILED,
+                    WorkflowStatus.CANCELLED,
+                }:
+                    run_row.completed_at = datetime.now(UTC)
 
         if self._event_bus is not None:
             self._event_bus.publish(

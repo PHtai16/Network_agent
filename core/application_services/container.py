@@ -22,7 +22,7 @@ from core.workflow.engine import WorkflowService
 from database.session import create_db_engine, create_session_factory
 from drivers.base.registry import build_default_registries
 from network.configuration.service import ConfigurationEngineService
-from network.deployment.engine import DeploymentEngine
+from network.deployment.engine import DeploymentEngine, DeploymentResultDTO
 from network.discovery.engine import MultiHopDiscoveryEngine
 from network.inventory.service import InventoryService
 from network.investigation.engine import AdaptiveInvestigationEngine
@@ -65,6 +65,7 @@ class AppContainer:
             redactor=self.redactor,
         )
         self.skill_registry = SkillRegistry()
+        self.event_bus = EventBus(redactor=self.redactor)
         self.project_service = ProjectService(
             self.session_factory,
             audit_service=self.audit_service,
@@ -75,6 +76,7 @@ class AppContainer:
             self.session_factory,
             audit_service=self.audit_service,
             redactor=self.redactor,
+            event_bus=self.event_bus,
         )
         self.session_manager = ConnectionSessionManager(
             transcripts_dir=self.settings.transcripts_dir,
@@ -122,7 +124,6 @@ class AppContainer:
             redactor=self.redactor,
             audit_service=self.audit_service,
         )
-        self.event_bus = EventBus(redactor=self.redactor)
         self.approval_service = ApprovalService(
             self.session_factory,
             audit_service=self.audit_service,
@@ -136,6 +137,8 @@ class AppContainer:
             session_manager=self.session_manager,
             audit_service=self.audit_service,
             event_bus=self.event_bus,
+            workflow_service=self.workflow_service,
+            redactor=self.redactor,
         )
         self.skill_runner = SkillRunner(
             self.session_factory,
@@ -143,8 +146,10 @@ class AppContainer:
             workflow_service=self.workflow_service,
             audit_service=self.audit_service,
             event_bus=self.event_bus,
+            redactor=self.redactor,
         )
         self.recovered_workflows: list[WorkflowSummaryDTO] = []
+        self.interrupted_deployments: list[DeploymentResultDTO] = []
         self._started = False
 
     def startup(self) -> None:
@@ -160,6 +165,7 @@ class AppContainer:
             logger.info("Loaded Skill manifests", extra={"context": {"count": loaded}})
 
         self.recovered_workflows = self.workflow_service.resume_pending_workflows()
+        self.interrupted_deployments = self.deployment_engine.recover_interrupted_deployments()
         self._started = True
 
     def shutdown(self) -> None:

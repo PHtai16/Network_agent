@@ -74,6 +74,10 @@ class DependencyGraph:
         """Return a task node by ID."""
         return self._nodes[task_id]
 
+    def mark_running(self, task_id: str) -> None:
+        """Mark a task currently executing."""
+        self._nodes[task_id].status = WorkflowStatus.RUNNING
+
     def mark_completed(self, task_id: str) -> None:
         """Mark a task completed cleanly."""
         self._nodes[task_id].status = WorkflowStatus.COMPLETED
@@ -128,5 +132,7 @@ class DependencyGraph:
                         )
                     )
                 else:
+                    if existing.status == WorkflowStatus.COMPLETED.value:
+                        continue
                     existing.status = node.status.value
                     existing.error_message = node.error_message

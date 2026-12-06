@@ -10,11 +10,13 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from core.application_services.contracts import WorkflowSummaryDTO
+from core.event_bus.bus import EventBus, EventSeverity, LiveEvent
 from core.exceptions import ConflictError, NotFoundError, ValidationError
-from database.models import WorkflowEventModel, WorkflowModel
+from database.models import WorkflowEventModel, WorkflowModel, WorkflowTaskModel
 from database.repositories import ProjectRepository, WorkflowRepository
 from database.session import session_scope
 from security.audit.audit_logger import AuditLogService
@@ -81,6 +83,20 @@ class WorkflowEventDTO(BaseModel):
     created_at: datetime
 
 
+class WorkflowTaskDTO(BaseModel):
+    """Dependency-ordered task state projection for a workflow."""
+
+    id: str
+    workflow_id: str
+    device_id: str | None = None
+    name: str
+    status: str
+    depends_on: list[str] = Field(default_factory=list)
+    idempotency_key: str
+    retry_count: int = 0
+    error_message: str | None = None
+
+
 class WorkflowService:
     """Layer 3 durable workflow service surviving application restarts."""
 
@@ -90,10 +106,12 @@ class WorkflowService:
         *,
         audit_service: AuditLogService,
         redactor: SecretRedactor,
+        event_bus: EventBus | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._audit = audit_service
         self._redactor = redactor
+        self._event_bus = event_bus
 
     def create_workflow(
         self,
@@ -154,6 +172,16 @@ class WorkflowService:
             outcome="success",
             details={"workflow_type": cleaned_type},
         )
+        if self._event_bus is not None:
+            self._event_bus.publish(
+                LiveEvent(
+                    project_id=project_id,
+                    workflow_id=workflow_id,
+                    event_type="workflow.created",
+                    severity=EventSeverity.INFO,
+                    payload={"workflow_type": cleaned_type, "stage": detail.current_stage},
+                )
+            )
         return detail
 
     def get_workflow(self, workflow_id: str) -> WorkflowDetailDTO:
@@ -247,6 +275,20 @@ class WorkflowService:
                 "stage": detail.current_stage,
             },
         )
+        if self._event_bus is not None:
+            self._event_bus.publish(
+                LiveEvent(
+                    project_id=detail.project_id,
+                    workflow_id=detail.id,
+                    event_type="workflow.transitioned",
+                    severity=(
+                        EventSeverity.WARNING
+                        if target_status in (WorkflowStatus.BLOCKED, WorkflowStatus.FAILED)
+                        else EventSeverity.INFO
+                    ),
+                    payload=self._redactor.redact_mapping(payload),
+                )
+            )
         return detail
 
     def list_events(self, workflow_id: str) -> list[WorkflowEventDTO]:
@@ -265,6 +307,32 @@ class WorkflowService:
                     severity=row.severity,
                     payload=json.loads(row.payload_json),
                     created_at=row.created_at,
+                )
+                for row in rows
+            ]
+
+    def list_tasks(self, workflow_id: str) -> list[WorkflowTaskDTO]:
+        """List dependency-ordered workflow tasks for ``workflow_id``."""
+        with session_scope(self._session_factory) as session:
+            wf_repo = WorkflowRepository(session)
+            if wf_repo.get_by_id(workflow_id) is None:
+                raise NotFoundError(f"Workflow '{workflow_id}' was not found")
+            rows = session.scalars(
+                select(WorkflowTaskModel)
+                .where(WorkflowTaskModel.workflow_id == workflow_id)
+                .order_by(WorkflowTaskModel.name.asc(), WorkflowTaskModel.id.asc())
+            ).all()
+            return [
+                WorkflowTaskDTO(
+                    id=row.id,
+                    workflow_id=row.workflow_id,
+                    device_id=row.device_id,
+                    name=row.name,
+                    status=row.status,
+                    depends_on=list(json.loads(row.depends_on_json)),
+                    idempotency_key=row.idempotency_key,
+                    retry_count=row.retry_count,
+                    error_message=row.error_message,
                 )
                 for row in rows
             ]
@@ -299,6 +367,20 @@ class WorkflowService:
                 "Recovered durable workflows on startup",
                 extra={"context": {"count": len(recovered)}},
             )
+            if self._event_bus is not None:
+                for wf in recovered:
+                    self._event_bus.publish(
+                        LiveEvent(
+                            project_id=wf.project_id,
+                            workflow_id=wf.id,
+                            event_type="workflow.recovered",
+                            severity=EventSeverity.INFO,
+                            payload={
+                                "status": wf.status,
+                                "stage": wf.current_stage,
+                            },
+                        )
+                    )
         return recovered
 
     @staticmethod

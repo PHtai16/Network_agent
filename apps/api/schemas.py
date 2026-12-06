@@ -121,3 +121,11 @@ class StartSkillRunBody(BaseModel):
     """HTTP payload launching a Core Skill run inside a Project."""
 
     inputs: dict[str, Any] = Field(default_factory=dict)
+
+
+class AdvanceSkillStageBody(BaseModel):
+    """HTTP payload advancing a SkillRun to a validated stage."""
+
+    stage_name: str = Field(min_length=1, max_length=128)
+    stage_outputs: dict[str, Any] = Field(default_factory=dict)
+    workflow_status: WorkflowStatus = WorkflowStatus.RUNNING

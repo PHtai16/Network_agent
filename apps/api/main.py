@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from apps.api.schemas import (
+    AdvanceSkillStageBody,
     ApprovalDecisionBody,
     AuditRecordResponse,
     CreateWorkflowRequest,
@@ -46,14 +47,14 @@ from core.exceptions import (
     ValidationError,
 )
 from core.skills.runner import SkillRunDTO
-from core.workflow import WorkflowDetailDTO, WorkflowEventDTO
+from core.workflow import WorkflowDetailDTO, WorkflowEventDTO, WorkflowTaskDTO
 from drivers.base.models import DeviceCapabilityProfile
 from network.configuration.models import (
     ConfigBackupDTO,
     ConfigRenderRequest,
     RenderedConfigDTO,
 )
-from network.deployment.engine import DeploymentResultDTO
+from network.deployment.engine import DeploymentExecutionRequest, DeploymentResultDTO
 from network.inventory.service import DeviceDTO, DeviceRegistrationRequest, DiscoveryState
 from network.investigation.engine import HypothesisRecord
 from network.planning.models import NetworkBlueprint, NetworkPlanRequest
@@ -219,6 +220,10 @@ def create_app(
     @app.get("/api/v1/workflows/{workflow_id}/events", response_model=list[WorkflowEventDTO])
     def list_workflow_events(workflow_id: str) -> list[WorkflowEventDTO]:
         return resolved_container.workflow_service.list_events(workflow_id)
+
+    @app.get("/api/v1/workflows/{workflow_id}/tasks", response_model=list[WorkflowTaskDTO])
+    def list_workflow_tasks(workflow_id: str) -> list[WorkflowTaskDTO]:
+        return resolved_container.workflow_service.list_tasks(workflow_id)
 
     @app.get("/api/v1/skills", response_model=list[SkillSummaryResponse])
     def list_skills() -> list[SkillSummaryResponse]:
@@ -508,6 +513,21 @@ def create_app(
         return resolved_container.deployment_engine.list_deployments(project_id)
 
     @app.post(
+        "/api/v1/projects/{project_id}/deployments",
+        response_model=DeploymentResultDTO,
+        status_code=201,
+    )
+    def execute_project_deployment(
+        project_id: str,
+        payload: DeploymentExecutionRequest,
+    ) -> DeploymentResultDTO:
+        if payload.project_id != project_id:
+            raise ValidationError(
+                f"Path project_id '{project_id}' does not match payload '{payload.project_id}'"
+            )
+        return resolved_container.deployment_engine.execute_deployment(payload)
+
+    @app.post(
         "/api/v1/projects/{project_id}/skills/{skill_id}/runs",
         response_model=SkillRunDTO,
         status_code=201,
@@ -529,6 +549,39 @@ def create_app(
     )
     def list_skill_runs(project_id: str) -> list[SkillRunDTO]:
         return resolved_container.skill_runner.list_runs(project_id)
+
+    @app.get(
+        "/api/v1/projects/{project_id}/skill-runs/{skill_run_id}",
+        response_model=SkillRunDTO,
+    )
+    def get_skill_run(project_id: str, skill_run_id: str) -> SkillRunDTO:
+        run = resolved_container.skill_runner.get_run(skill_run_id)
+        if run.project_id != project_id:
+            raise NotFoundError(
+                f"SkillRun '{skill_run_id}' not found in project '{project_id}'"
+            )
+        return run
+
+    @app.post(
+        "/api/v1/projects/{project_id}/skill-runs/{skill_run_id}/advance",
+        response_model=SkillRunDTO,
+    )
+    def advance_skill_run(
+        project_id: str,
+        skill_run_id: str,
+        payload: AdvanceSkillStageBody,
+    ) -> SkillRunDTO:
+        run = resolved_container.skill_runner.get_run(skill_run_id)
+        if run.project_id != project_id:
+            raise NotFoundError(
+                f"SkillRun '{skill_run_id}' not found in project '{project_id}'"
+            )
+        return resolved_container.skill_runner.advance_stage(
+            skill_run_id=skill_run_id,
+            stage_name=payload.stage_name,
+            stage_outputs=payload.stage_outputs,
+            workflow_status=payload.workflow_status,
+        )
 
     @app.websocket("/api/v1/ws/events")
     async def stream_live_events(

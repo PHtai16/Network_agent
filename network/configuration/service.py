@@ -218,12 +218,12 @@ class ConfigurationEngineService:
             db.flush()
             cfg_row.active_version_id = ver_row.id
 
-            # Invalidate prior approved tokens on this device if diff changed
+            # Invalidate prior pending or approved tokens on this device if diff changed
             prior_approvals = db.scalars(
                 select(ApprovalModel).where(
                     ApprovalModel.project_id == project_id,
                     ApprovalModel.device_id == device_id,
-                    ApprovalModel.status == "approved",
+                    ApprovalModel.status.in_(("pending", "approved")),
                 )
             ).all()
             for app_row in prior_approvals:
