@@ -131,6 +131,68 @@ export interface RequirementAnalysis {
   ready_for_planning: boolean;
 }
 
+export interface TopologyNodeView {
+  id: string;
+  project_id: string;
+  device_id: string | null;
+  label: string;
+  topology_layer: string;
+  state_kind: string;
+  pos_x: number;
+  pos_y: number;
+}
+
+export interface TopologyEdgeView {
+  id: string;
+  project_id: string;
+  source_node_id: string;
+  target_node_id: string;
+  source_interface: string;
+  target_interface: string;
+  state_kind: string;
+  verification_method: string;
+  confidence: number;
+}
+
+export interface PortMappingEntry {
+  device_a: string;
+  interface_a: string;
+  device_b: string;
+  interface_b: string;
+  vlan: string;
+  link_status: string;
+  neighbor_evidence: string;
+  verification_method: string;
+  timestamp: string;
+  confidence: number;
+}
+
+export interface TopologyGraphView {
+  project_id: string;
+  nodes: TopologyNodeView[];
+  edges: TopologyEdgeView[];
+  port_mappings: PortMappingEntry[];
+}
+
+export interface DriftRecordDTO {
+  id: string;
+  project_id: string;
+  device_id: string | null;
+  drift_type: string;
+  expected_value: string;
+  discovered_value: string;
+  resolution_status: string;
+  detected_at: string;
+}
+
+export interface ReconciliationReport {
+  project_id: string;
+  drifts: DriftRecordDTO[];
+  open_drift_count: number;
+  blocked_count: number;
+  ready_for_configuration: boolean;
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     headers: {
@@ -249,6 +311,35 @@ export const neaApi = {
       {
         method: "PATCH",
         body: JSON.stringify(payload),
+      }
+    ),
+  getTopology: (projectId: string) =>
+    requestJson<TopologyGraphView>(`/api/v1/projects/${projectId}/topology`),
+  updateTopologyNodePosition: (
+    projectId: string,
+    nodeId: string,
+    posX: number,
+    posY: number
+  ) =>
+    requestJson<TopologyNodeView>(
+      `/api/v1/projects/${projectId}/topology/nodes/${nodeId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ pos_x: posX, pos_y: posY }),
+      }
+    ),
+  listDrifts: (projectId: string) =>
+    requestJson<ReconciliationReport>(`/api/v1/projects/${projectId}/reconciliation/drifts`),
+  resolveDrift: (
+    projectId: string,
+    driftId: string,
+    resolutionStatus: "open" | "accepted_update" | "blocked"
+  ) =>
+    requestJson<DriftRecordDTO>(
+      `/api/v1/projects/${projectId}/reconciliation/drifts/${driftId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ resolution_status: resolutionStatus }),
       }
     ),
 };

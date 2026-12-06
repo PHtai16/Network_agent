@@ -21,7 +21,10 @@ from drivers.base.registry import build_default_registries
 from network.discovery.engine import MultiHopDiscoveryEngine
 from network.inventory.service import InventoryService
 from network.investigation.engine import AdaptiveInvestigationEngine
+from network.planning.service import NetworkPlanningService
+from network.reconciliation.engine import ReconciliationEngine
 from network.requirements.service import RequirementService
+from network.topology.service import TopologyService
 from security.audit.audit_logger import AuditLogService
 from security.credentials.vault import CredentialBackend, CredentialVaultService
 from security.redaction.redactor import SecretRedactor
@@ -90,6 +93,18 @@ class AppContainer:
             self.session_factory,
             project_files_dir=self.settings.runtime_dir / "project_files",
             redactor=self.redactor,
+            audit_service=self.audit_service,
+        )
+        self.planning_service = NetworkPlanningService(
+            self.session_factory,
+            vault_service=self.vault_service,
+            audit_service=self.audit_service,
+        )
+        self.topology_service = TopologyService(self.session_factory)
+        self.reconciliation_engine = ReconciliationEngine(
+            self.session_factory,
+            inventory_service=self.inventory_service,
+            topology_service=self.topology_service,
             audit_service=self.audit_service,
         )
         self.recovered_workflows: list[WorkflowSummaryDTO] = []

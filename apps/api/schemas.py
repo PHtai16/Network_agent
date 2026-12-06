@@ -93,3 +93,16 @@ class ImportRequirementBody(BaseModel):
     filename: str = Field(min_length=3, max_length=255)
     content_text: str | None = None
     content_base64: str | None = None
+
+
+class TopologyNodePositionBody(BaseModel):
+    """HTTP payload for persisting Topology node positions from GUI."""
+
+    pos_x: float
+    pos_y: float
+
+
+class ResolveDriftBody(BaseModel):
+    """HTTP payload for resolving or blocking a reconciliation drift item."""
+
+    resolution_status: str = Field(pattern="^(open|accepted_update|blocked)$")

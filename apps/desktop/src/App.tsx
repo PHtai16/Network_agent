@@ -7,15 +7,18 @@ import {
   ManagedSessionInfo,
   neaApi,
   ProjectSummary,
+  ReconciliationReport,
   RequirementAnalysis,
   RequirementItem,
   SerialPortInfo,
   SkillSummary,
+  TopologyGraphView,
   WorkflowDetail,
   WorkflowEvent,
 } from "./api/client";
+import { TopologyView } from "./components/TopologyView";
 
-type WorkspaceTab = "workflows" | "devices" | "requirements" | "skills" | "audit";
+type WorkspaceTab = "workflows" | "devices" | "requirements" | "topology" | "skills" | "audit";
 
 const NEXT_TRANSITIONS: Record<string, string[]> = {
   PENDING: ["RUNNING", "CANCELLED"],
@@ -48,6 +51,9 @@ export function App() {
   const [reqAnalysis, setReqAnalysis] = useState<RequirementAnalysis | null>(null);
   const [reqFilename, setReqFilename] = useState("network_spec.txt");
   const [reqText, setReqText] = useState("");
+  const [topologyGraph, setTopologyGraph] = useState<TopologyGraphView | null>(null);
+  const [reconciliation, setReconciliation] = useState<ReconciliationReport | null>(null);
+  const [topoFilter, setTopoFilter] = useState("all");
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("workflows");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +91,7 @@ export function App() {
   const loadProjectData = useCallback(async (projectId: string) => {
     setError(null);
     try {
-      const [wfs, audits, devs, sess, hyps, coms, reqs, analysis] = await Promise.all([
+      const [wfs, audits, devs, sess, hyps, coms, reqs, analysis, topo, drifts] = await Promise.all([
         neaApi.listWorkflows(projectId),
         neaApi.listAudit(projectId),
         neaApi.listDevices(projectId),
@@ -94,6 +100,8 @@ export function App() {
         neaApi.listSerialPorts(),
         neaApi.listRequirements(projectId),
         neaApi.analyzeRequirements(projectId),
+        neaApi.getTopology(projectId),
+        neaApi.listDrifts(projectId),
       ]);
       setWorkflows(wfs);
       setAuditLogs(audits);
@@ -103,6 +111,8 @@ export function App() {
       setSerialPorts(coms);
       setRequirements(reqs);
       setReqAnalysis(analysis);
+      setTopologyGraph(topo);
+      setReconciliation(drifts);
       setSelectedWorkflowId((prev) =>
         prev && wfs.some((w) => w.id === prev) ? prev : wfs[0]?.id ?? null
       );
@@ -380,6 +390,13 @@ export function App() {
                 onClick={() => setActiveTab("requirements")}
               >
                 Requirements ({requirements.length})
+              </button>
+              <button
+                type="button"
+                className={activeTab === "topology" ? "active" : ""}
+                onClick={() => setActiveTab("topology")}
+              >
+                Topology &amp; Reconcile ({topologyGraph?.nodes.length ?? 0})
               </button>
               <button
                 type="button"
@@ -706,6 +723,24 @@ export function App() {
                   </ul>
                 </div>
               </div>
+            )}
+
+            {activeTab === "topology" && (
+              <TopologyView
+                graph={topologyGraph}
+                reconciliation={reconciliation}
+                stateFilter={topoFilter}
+                onFilterChange={setTopoFilter}
+                onSavePosition={async (nodeId, posX, posY) => {
+                  if (!selectedProjectId) return;
+                  await neaApi.updateTopologyNodePosition(selectedProjectId, nodeId, posX, posY);
+                }}
+                onResolveDrift={async (driftId, status) => {
+                  if (!selectedProjectId) return;
+                  await neaApi.resolveDrift(selectedProjectId, driftId, status);
+                  await loadProjectData(selectedProjectId);
+                }}
+              />
             )}
 
             {activeTab === "skills" && (

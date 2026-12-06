@@ -20,7 +20,9 @@ from apps.api.schemas import (
     HealthResponse,
     ImportProjectRequest,
     ImportRequirementBody,
+    ResolveDriftBody,
     SkillSummaryResponse,
+    TopologyNodePositionBody,
     TransitionWorkflowRequest,
 )
 from configs.settings import NEASettings, load_settings
@@ -37,12 +39,19 @@ from core.workflow import WorkflowDetailDTO, WorkflowEventDTO
 from drivers.base.models import DeviceCapabilityProfile
 from network.inventory.service import DeviceDTO, DeviceRegistrationRequest, DiscoveryState
 from network.investigation.engine import HypothesisRecord
+from network.planning.models import NetworkBlueprint, NetworkPlanRequest
+from network.reconciliation.engine import (
+    DriftRecordDTO,
+    DriftResolutionStatus,
+    ReconciliationReport,
+)
 from network.requirements.models import (
     ConfirmRequirementRequest,
     ImportedFileContent,
     RequirementAnalysisReport,
     RequirementItemDTO,
 )
+from network.topology.service import TopologyGraphView, TopologyNodeView
 from transports.serial.connector import SerialPortInfo, detect_windows_com_ports
 from transports.session_manager.manager import ManagedSessionInfo
 
@@ -328,6 +337,81 @@ def create_app(
             project_id=project_id,
             requirement_id=requirement_id,
             update=payload,
+        )
+
+    @app.post(
+        "/api/v1/projects/{project_id}/planning/blueprint",
+        response_model=NetworkBlueprint,
+    )
+    def build_project_blueprint(
+        project_id: str,
+        payload: NetworkPlanRequest,
+    ) -> NetworkBlueprint:
+        scoped = payload.model_copy(update={"project_id": project_id})
+        return resolved_container.planning_service.build_blueprint(scoped)
+
+    @app.get(
+        "/api/v1/projects/{project_id}/topology",
+        response_model=TopologyGraphView,
+    )
+    def get_project_topology(
+        project_id: str,
+        topology_layer: str | None = None,
+        state_kind: str | None = None,
+    ) -> TopologyGraphView:
+        return resolved_container.topology_service.get_graph(
+            project_id,
+            topology_layer=topology_layer,
+            state_kind=state_kind,
+        )
+
+    @app.patch(
+        "/api/v1/projects/{project_id}/topology/nodes/{node_id}",
+        response_model=TopologyNodeView,
+    )
+    def update_topology_node_position(
+        project_id: str,
+        node_id: str,
+        payload: TopologyNodePositionBody,
+    ) -> TopologyNodeView:
+        return resolved_container.topology_service.update_node_position(
+            project_id=project_id,
+            node_id=node_id,
+            pos_x=payload.pos_x,
+            pos_y=payload.pos_y,
+        )
+
+    @app.post(
+        "/api/v1/projects/{project_id}/reconciliation/run",
+        response_model=ReconciliationReport,
+    )
+    def run_project_reconciliation(
+        project_id: str,
+        blueprint: NetworkBlueprint,
+    ) -> ReconciliationReport:
+        scoped = blueprint.model_copy(update={"project_id": project_id})
+        return resolved_container.reconciliation_engine.reconcile(scoped)
+
+    @app.get(
+        "/api/v1/projects/{project_id}/reconciliation/drifts",
+        response_model=ReconciliationReport,
+    )
+    def list_project_drifts(project_id: str) -> ReconciliationReport:
+        return resolved_container.reconciliation_engine.list_drifts(project_id)
+
+    @app.patch(
+        "/api/v1/projects/{project_id}/reconciliation/drifts/{drift_id}",
+        response_model=DriftRecordDTO,
+    )
+    def resolve_project_drift(
+        project_id: str,
+        drift_id: str,
+        payload: ResolveDriftBody,
+    ) -> DriftRecordDTO:
+        return resolved_container.reconciliation_engine.resolve_drift(
+            project_id=project_id,
+            drift_id=drift_id,
+            resolution_status=DriftResolutionStatus(payload.resolution_status),
         )
 
     dist_dir: Path = resolved_container.project_root / "apps" / "desktop" / "dist"
