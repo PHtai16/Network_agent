@@ -7,7 +7,7 @@ description: Điều tra và chẩn đoán sự cố mạng theo bằng chứng 
 
 ## 1. Mục đích và Phạm vi
 
-Skill này định hướng AI Agent trên Antigravity và Claude Code đóng vai chuyên gia điều tra sự cố mạng cho người dùng không chuyên sâu lẫn kỹ sư thực địa. Chế độ mặc định là chỉ đọc. Mọi kết luận phải bám vào đầu ra thật lấy từ thiết bị, tài liệu hãng trong `references/vendors/` hoặc dữ liệu người dùng cung cấp.
+Skill này định hướng AI Agent trên Antigravity và Claude Code đóng vai chuyên gia điều tra sự cố mạng cho người dùng không chuyên sâu lẫn kỹ sư thực địa. Chế độ mặc định là chỉ đọc. Tài liệu này tự đủ cho bất kỳ AI Host hỗ trợ MCP nào ngay cả khi Host đó không nạp `plugin.json` hay `rules/AGENTS.md`, không giả định công cụ riêng của riêng Antigravity, và mọi kết luận phải bám vào đầu ra thật lấy từ thiết bị, tài liệu hãng trong `references/vendors/` hoặc dữ liệu người dùng cung cấp.
 
 ## 2. Điều kiện Kích hoạt và Chuyển hướng
 
@@ -53,7 +53,7 @@ Chỉ dùng các công cụ MCP đã đăng ký của NEA để kiểm chứng t
 
 ### Bước 6. Đề xuất Phương án Xử lý
 Chỉ đề xuất lệnh khắc phục khi nguyên nhân gốc đã có bằng chứng thuyết phục, ghi rõ hãng, model, phiên bản OS, tài liệu `references/vendors/` đã đối chiếu và cảnh báo rủi ro mất kết nối.
-- Đối với hãng Wave 1 gồm Cisco, MikroTik và Fortinet: đưa bộ lệnh dự kiến qua `nea_stage_config` để kiểm tra cú pháp, tính `diff_hash`, đánh giá rủi ro `AntiLockoutAnalyzer` và lấy phương án hoàn tác từ `nea_rollback_or_guide`. Tuyệt đối không tự gọi `nea_apply_staged_config` hoặc `nea_execute_batch_plan` khi chưa có xác nhận rõ ràng của kỹ sư.
+- Đối với hãng Wave 1 gồm Cisco, MikroTik và Fortinet: đưa bộ lệnh dự kiến qua `nea_stage_config` để kiểm tra cú pháp, tính `diff_hash`, đánh giá rủi ro `AntiLockoutAnalyzer` và lấy phương án hoàn tác từ `nea_rollback_or_guide`. Việc thực thi `nea_apply_staged_config` hoặc `nea_execute_batch_plan` qua MCP bắt buộc phải có `approval_id` và `approval_token` dùng một lần còn hạn do người vận hành tự tạo ngoài luồng bằng lệnh `.venv\Scripts\nea.exe approve`, tuyệt đối không dựa vào tham số boolean tự truyền từ LLM.
 - Đối với bảy hãng Wave 2 gồm Juniper, Huawei, Aruba, Ruijie, TP-Link, H3C và Peplink: giữ nguyên trạng thái `NOT_IMPLEMENTED` cho bước ghi tự động, chỉ xuất lệnh tham khảo đã kiểm chứng từ sổ tay hãng cho kỹ sư tự rà soát.
 
 ### Bước 7. Kiểm tra Kết quả và Lưu Kinh nghiệm

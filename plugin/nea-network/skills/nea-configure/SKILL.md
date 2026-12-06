@@ -14,6 +14,6 @@ description: Thiết kế và đẩy cấu hình CLI chính xác theo từng hã
 - Nếu `risk_level` ở mức `HIGH` hoặc `CRITICAL`, trình bày rõ cảnh báo chống tự khóa quản trị kèm cơ chế tự hoàn tác khuyến nghị như `reload in`, Safe Mode `Ctrl+X`, hoặc `config-transaction`.
 
 ## Bước 3. Chờ xác nhận và thực thi
-- Không tự ý gọi `nea_apply_staged_config` khi người dùng chưa xác nhận.
-- Khi kỹ sư đồng ý, gọi `nea_apply_staged_config` với đúng `change_id`, `confirm_diff_hash` và `confirmed_by_human=true` để hệ thống tự backup trước khi đẩy và chạy lệnh xác minh sau cài đặt.
+- Không tự ý gọi `nea_apply_staged_config` khi người dùng chưa tạo mã duyệt ngoài luồng.
+- Khi kỹ sư đồng ý, hướng dẫn họ chạy `.venv\Scripts\nea.exe approve --change <change_id> --hash <diff_hash>` ở cửa sổ CLI riêng để lấy `approval_id` và `approval_token` dùng một lần, rồi mới gọi `nea_apply_staged_config` với `run_backup=true` để hệ thống sao lưu trước khi đẩy và chạy lệnh xác minh sau cài đặt.
 - Nếu kết nối mất giữa chừng hoặc cần hoàn tác, dùng `nea_rollback_or_guide` để lấy mã SHA-256 bản backup gần nhất và hướng dẫn khôi phục.

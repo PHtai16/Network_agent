@@ -1,27 +1,37 @@
 # Giới hạn Đã biết và Phạm vi Kiểm chứng - NEA
 
-Tài liệu này ghi nhận trung thực các giới hạn kỹ thuật, phạm vi phần cứng và các hạng mục chưa được kiểm chứng thực địa của phiên bản V2.9.
+Tài liệu này ghi nhận trung thực các giới hạn kỹ thuật, phạm vi phần cứng và các hạng mục chưa được kiểm chứng thực địa từ V2.9 tới V3.0.1.
 
-## 1. Phần cứng Mạng và Simulator
+## 1. Bảng Đối chiếu Nhãn Kiểm chứng
+
+| Nhãn chuẩn trong mã nguồn | Phạm vi chứng minh thực tế | Ghi chú quy đổi |
+| :--- | :--- | :--- |
+| `UNIT_VERIFIED` | Logic đơn vị và guard chạy với hàm/lớp mock cô lập | Chưa chứng minh liên thông hoặc thiết bị thật |
+| `OFFLINE_INTEGRATION_VERIFIED` | Liên thông MCP `stdio`, SQLite, Vault, CLI và mock transport ngoại tuyến | Chạy sạch trên CI cục bộ Windows |
+| `SIMULATOR_VERIFIED` | Đã chạy kiểm chứng trên máy ảo MikroTik CHR, GNS3 hoặc EVE-NG | Tương ứng nhãn `LAB_VALIDATED` cho lab ảo hóa |
+| `PHYSICAL_DEVICE_VERIFIED` | Đã chạy qua SSH, Serial hoặc SSH Jump trên thiết bị vật lý được phép kèm `session_transcript` | Tương ứng `LAB_VALIDATED` trên lab phần cứng thật |
+
+## 2. Phần cứng Mạng và Simulator
 
 - **Chưa kiểm chứng thiết bị vật lý**: Toàn bộ kiểm thử tự động trong repository chạy qua mock transport ngoại tuyến mang nhãn `OFFLINE_INTEGRATION_VERIFIED`. Chỉ số `PHYSICAL_DEVICE_VERIFIED` đang bằng `0` vì chưa kết nối Serial hay SSH lên phần cứng thật.
 - **Chưa kiểm chứng Simulator GNS3 hoặc EVE-NG**: Chỉ số `SIMULATOR_VERIFIED` đang bằng `0`. Khả năng tương thích thực tế với ảnh IOS, IOS-XE, RouterOS, FortiOS hay các dòng thiết bị cũ cần chạy qua [LAB_VERIFICATION_GUIDE.md](LAB_VERIFICATION_GUIDE.md).
 - **Bảy hãng Wave 2 giữ trạng thái `NOT_IMPLEMENTED`**: Nhóm Wave 2 gồm `juniper`, `huawei`, `aruba`, `ruijie`, `tp-link`, `h3c` và `peplink` mới có sổ tay tra cứu, nhận diện banner, quy tắc chỉ đọc và bị preflight chặn đẩy cấu hình ghi. Riêng Peplink dùng SSH cổng `8822` cho chẩn đoán `get` và `support`, còn chỉnh sửa cấu hình đi qua Web Admin hoặc InControl 2.
 - **Thăm dò dấu `?` trên CLI cũ**: `ReadOnlyCommandGuard` cho phép lệnh đọc kết thúc bằng `?` để dò cú pháp trực tiếp từ thiết bị; cả Serial Console, Netmiko SSH và SSH Jump đều gửi `?` dạng thô không kèm Enter và tự xóa bộ đệm bằng `Ctrl-U` sau khi đọc xong, nhưng hành vi thực tế trên firmware đời cũ cần được kiểm chứng thêm khi cắm máy thật.
 
-## 2. Giới hạn SSH và Thư viện Kết nối
+## 3. Giới hạn SSH và Thư viện Kết nối
 
 - **Thư viện thực địa đã cài trong `.venv`**: Môi trường ảo hiện có `netmiko 4.8.0`, `paramiko 5.1.0`, `ncclient 0.7.2`, `pyserial 3.5` và `rich 15.0.0`, dùng chung với Layer 2 MCP Server JSON-RPC 2.0 qua `stdio`.
 - **Thuật toán SSH quá cũ trên `paramiko 5.1.0`**: Cài đặt `paramiko 5.1.0` trong `.venv` đã loại bỏ cả KEX SHA-1 lẫn thuật toán chữ ký/khóa `ssh-rsa` SHA-1 và `ssh-dss`, trong khi vẫn bật sẵn các cipher `aes*-cbc`, `3des-cbc` và MAC `hmac-sha1`, `hmac-md5`. Cờ `allow_legacy_ssh=True` không vô hiệu hóa `rsa-sha2-256` và `rsa-sha2-512` trên `paramiko 5.1.0`, chỉ bật ép về `ssh-rsa` nếu môi trường chạy bản Paramiko cũ còn `ssh-rsa`. Khi lỗi đàm phán KEX, host-key, cipher hoặc MAC xảy ra, transport báo rõ nhánh lỗi; thiết bị đời rất cũ như Catalyst 2950 hay IOS 12.x cần nối qua dây Serial Console hoặc OpenSSH jump host.
 - **Độ phủ dòng thiết bị cũ và bộ kiểm tra cú pháp**: Bộ kiểm tra cú pháp tĩnh trong `drivers/cisco`, `drivers/mikrotik` và `drivers/fortinet` hiện mới chặn lệnh chéo hãng và cân bằng khối lệnh FortiGate cơ bản, chưa phân tích đủ từng phiên bản OS đời cũ như IOS 12.x, Comware V5 hay FortiOS 5.x/6.x.
 
-## 3. Đánh giá AI và Kiểm chứng Quy trình
+## 4. Đánh giá AI, Bằng chứng và Phê duyệt MCP
 
-- **Tách biệt đánh giá offline và suy luận thực địa**: Bộ giải `OfflineDiagnosticAgent` trong `ai/training/` dùng đối chiếu telemetry theo luật xác định sẵn để kiểm thử hồi quy ngoại tuyến mà không gọi LLM trả phí. Khi vận hành thực tế qua plugin Antigravity hoặc Claude Code, năng lực suy luận nằm ở LLM kết hợp dữ liệu đọc trực tiếp từ thiết bị.
-- **Chốt nâng trạng thái `FIELD_VALIDATED`**: Quy trình trong Workflow Memory chỉ được lên `FIELD_VALIDATED` khi tệp bằng chứng JSON thuộc một trong các thư mục runtime cho phép, có `passed=true`, khớp `log_sha256`, khớp hãng, sạch bí mật, có `executor_identity` là con người và không mang `evidence_source="self_reported"`. Nguồn hợp lệ gồm `session_transcript` kèm đối chiếu SHA-256 tệp transcript thật trên đĩa hoặc `external_ci_lab`, có thể gắn thêm `attestation_hmac`. Lưu ý rằng chữ ký HMAC cục bộ hay `os_user` trên một máy trạm đơn lẻ không thay thế định danh mật mã từ hạ tầng bên ngoài; mức kiểm chứng lab trên MikroTik CHR, GNS3 hoặc EVE-NG tương ứng nhãn chuẩn `SIMULATOR_VERIFIED`.
-- **Biên xác nhận ghi qua MCP stdio**: Hai công cụ ghi thực địa `nea_apply_staged_config` và `nea_execute_batch_plan` hiện nhận tham số `confirmed_by_human` dạng boolean từ MCP client; hạng mục nâng cấp ràng buộc token xác nhận ngoài phiên LLM đã được đánh dấu `Unsafe` trong [MCP_TOOL_AUDIT_V3.md](MCP_TOOL_AUDIT_V3.md) để xử lý ở V3.1.
+- **Tách biệt đánh giá offline và suy luận thực địa**: Bộ giải `OfflineDiagnosticAgent` trong `ai/training/` dùng đối chiếu telemetry theo luật xác định sẵn để kiểm thử hồi quy ngoại tuyến mà không gọi LLM trả phí. Khi vận hành thực tế qua Antigravity hoặc Claude Code, năng lực suy luận nằm ở LLM kết hợp dữ liệu đọc trực tiếp từ thiết bị.
+- **Chốt nâng trạng thái `FIELD_VALIDATED`**: Quy trình trong Workflow Memory chỉ được lên `FIELD_VALIDATED` khi store có `attestation_key` được cấu hình, tệp bằng chứng JSON thuộc thư mục runtime cho phép, `passed=true`, `evidence_source` khác `self_reported`, `transport_mode` khác `offline_mock`, khớp `log_sha256` lẫn `attestation_hmac`, khớp hãng, sạch bí mật và có cả reviewer lẫn `executor_identity` là con người. Riêng nhãn `PHYSICAL_DEVICE_VERIFIED` bắt buộc dùng `evidence_source="session_transcript"` kèm kiểm tra SHA-256 tệp transcript thật trên đĩa và `transport_mode` thuộc `ssh`, `serial` hoặc `ssh_jump`.
+- **Biên xác nhận ghi qua MCP stdio và giới hạn còn lại**: Hai công cụ `nea_apply_staged_config` và `nea_execute_batch_plan` khi `dry_run=false` đã bỏ hoàn toàn cơ chế tin cờ `confirmed_by_human` từ LLM, bắt buộc `run_backup=true` trên MCP và yêu cầu `approval_id` cùng `approval_token` dùng một lần còn hạn cấp ngoài luồng qua CLI `nea approve`. Giới hạn còn lại là NEA chạy theo mô hình một người dùng cục bộ trên Windows không có SSO hoặc MFA ngoài; nếu AI Host được người dùng cho phép tự mở shell tùy ý thì chính AI Host đó vẫn có thể gọi `nea approve`, nên Host phải giữ chế độ hỏi duyệt trước khi chạy lệnh shell cục bộ.
+- **Khả năng tương thích AI Host và phạm vi Skill V3.0.1**: Kiểm thử tự động đã xác minh MCP server `stdio`, 48 tool schema và tính khả chuyển của một nguồn `SKILL.md` duy nhất cho `network-troubleshooting`. Trên máy hiện tại chưa có `claude` CLI trên `PATH` và bản cài global của Antigravity tại `C:\Users\taine\.gemini\config\plugins\nea-network\` chưa được đồng bộ lại khi chưa có xác nhận của người dùng, nên V3.0.1 chưa mang nhãn `HOST_VERIFIED`; 6 Skill chuyên sâu còn lại vẫn chưa triển khai theo đúng thứ tự kiểm soát phase.
 
-## 4. Kiến trúc Runtime Local
+## 5. Kiến trúc Runtime Local
 
 - **Rate Limiter lưu trong bộ nhớ đơn tiến trình**: Bộ giới hạn tốc độ API của FastAPI hoạt động theo tiến trình `uvicorn` cục bộ, phù hợp mô hình dùng cá nhân trên Windows.
 - **SQLite đơn điểm ghi cục bộ**: Cơ sở dữ liệu `.runtime/nea.db` bật WAL mode cho một máy Windows; tránh chạy song song hai tiến trình migration hoặc ghi đè cùng lúc lên một tệp `.db`.

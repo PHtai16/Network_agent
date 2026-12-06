@@ -2,13 +2,13 @@
 
 Kho lưu trữ chính thức tại [PHtai16/Network_agent](https://github.com/PHtai16/Network_agent).
 
-NEA V2 là bộ công cụ trợ lý AI chuyên mạng chạy Local-First trên Windows, phục vụ trực tiếp một kỹ sư mạng hoặc IT helpdesk ngoài hiện trường. Hệ thống kết hợp kho sổ tay cấu hình chính hãng với lớp thực thi mạng an toàn trên Python, dùng chung một lõi bảo mật cho mọi giao diện.
+NEA V2/V3 là bộ công cụ chuyên gia mạng chạy Local-First trên Windows qua MCP Server và Portable Skills, phục vụ Antigravity, Claude Code và kỹ sư thực địa ngoài hiện trường. Hệ thống dùng chung một lõi kiểm tra cú pháp, chống tự khóa, lọc bí mật và tra cứu sổ tay chính hãng mà không ưu tiên phát triển giao diện Web hay Desktop độc lập.
 
 ## Ba Chế độ Vận hành
 
-1. **Antigravity Plugin và Field MCP Server**: Chế độ chính khi có kết nối mạng. Antigravity suy luận tiếng Việt, tra cứu [references/vendors/](references/vendors/) và gọi các tool MCP tại `apps/mcp_server/server.py` qua JSON-RPC 2.0 `stdio`.
-2. **Offline Field CLI `nea`**: Chế độ dự phòng khi ở trong phòng server hoặc tầng hầm mất sóng 4G. Lệnh `nea` hỗ trợ dò cổng COM, thu thập gói chẩn đoán `triage`, sao lưu diff, bootstrap switch mới qua Console và đẩy bộ file cấu hình nhiều tầng từ manifest YAML.
-3. **Local Web GUI tùy chọn**: Giao diện web trong `apps/desktop` khởi chạy qua `nea ui` khi cần xem sơ đồ Topology, đối chiếu diff dài hoặc tải báo cáo bàn giao DOCX, PDF và Excel.
+1. **MCP Server và Portable Skills cho Antigravity và Claude Code**: Chế độ chính. AI Host đọc kỹ năng chuẩn hóa trong [plugin/nea-network/skills/](plugin/nea-network/skills/) và gọi các MCP tool tại [apps/mcp_server/server.py](apps/mcp_server/server.py) qua JSON-RPC 2.0 `stdio`.
+2. **Offline Field CLI `nea`**: Chế độ dự phòng và cấp phê duyệt ngoài luồng khi làm việc trong phòng server mất mạng hoặc khi cần cấp `approval_token` một lần qua `nea approve`.
+3. **Local Web GUI tùy chọn**: Giao diện kế thừa V1 trong `apps/desktop` giữ ở trạng thái tùy chọn khi cần xem Topology hoặc xuất báo cáo, không phải trọng tâm phát triển tiếp.
 
 ## Hai Kịch bản Thực chiến Trọng tâm
 
@@ -33,10 +33,10 @@ Từ bản thiết kế hoặc sơ đồ IP/VLAN/PoE Camera/NVR, AI sinh từng 
 .venv\Scripts\nea.exe ports
 .venv\Scripts\nea.exe triage --com COM3
 
-# 3. Đẩy kế hoạch nhiều tầng offline, mô phỏng 47 kịch bản hoặc mở Web GUI khi cần
+# 3. Cấp phê duyệt ngoài luồng cho tool ghi MCP và kiểm tra offline khác
+.venv\Scripts\nea.exe approve --change <change_id> --hash <diff_hash>
 .venv\Scripts\nea.exe deploy --plan examples/multi_floor_camera/manifest.yaml --dry-run
 .venv\Scripts\nea.exe train --all --no-record
-.venv\Scripts\nea.exe ui
 ```
 
-Tài liệu theo dõi tiến độ V2 nằm tại [docs/PROGRESS_V2.md](docs/PROGRESS_V2.md). Lịch sử Phase 0-14 trước đây nằm tại [docs/PROGRESS.md](docs/PROGRESS.md).
+Tài liệu theo dõi tiến độ nằm tại [docs/PROGRESS_V2.md](docs/PROGRESS_V2.md), bản đồ 48 MCP tools tại [docs/MCP_TOOL_AUDIT_V3.md](docs/MCP_TOOL_AUDIT_V3.md) và checklist kiểm thử thủ công trên Antigravity và Claude Code tại [docs/HOST_COMPATIBILITY_CHECKLIST.md](docs/HOST_COMPATIBILITY_CHECKLIST.md). Lịch sử Phase 0-14 trước đây nằm tại [docs/PROGRESS.md](docs/PROGRESS.md).

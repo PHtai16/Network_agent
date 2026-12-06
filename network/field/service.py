@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import difflib
+import getpass
 import hashlib
 import hmac
 import json
 import logging
 import re
+import secrets
 import uuid
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -306,6 +308,106 @@ class RollbackGuideResult(BaseModel):
     manual_recovery_steps: list[str]
 
 
+_AUTOMATED_APPROVERS: frozenset[str] = frozenset(
+    {
+        "",
+        "ai",
+        "ai_agent",
+        "agent",
+        "llm",
+        "auto",
+        "automated",
+        "system",
+        "bot",
+        "mcp_client",
+        "external_mcp_client",
+        "native_ai_chat",
+        "training_loop",
+        "simulator",
+        "unknown",
+        "anonymous",
+        "none",
+        "null",
+    }
+)
+
+
+class FieldApprovalRecord(BaseModel):
+    """Out-of-band single-use expiring approval bound to device(s), hash, and commands."""
+
+    approval_id: str
+    target_kind: Literal["staged_change", "batch_plan"]
+    target_id: str
+    device_scope: list[str]
+    content_hash: str
+    commands_sha256: str
+    highest_risk: str
+    lockout_acknowledged: bool = False
+    approver: str
+    os_user: str
+    issued_at: datetime
+    expires_at: datetime
+    token_hash: str
+    status: Literal["active", "consumed", "revoked", "expired"] = "active"
+    consumed_at: datetime | None = None
+    consumed_by: str | None = None
+
+
+class IssuedFieldApproval(BaseModel):
+    """One-time out-of-band approval payload returned by `nea approve`."""
+
+    record: FieldApprovalRecord
+    approval_token: str
+
+
+def _assert_safe_record_id(value: str, *, label: str) -> str:
+    cleaned = value.strip()
+    if not cleaned or ".." in cleaned or "/" in cleaned or "\\" in cleaned:
+        raise ValidationError(f"Invalid {label}: '{value}'")
+    return cleaned
+
+
+def _validate_human_approver(approver: str) -> str:
+    cleaned = approver.strip()
+    if len(cleaned) < 2 or cleaned.lower() in _AUTOMATED_APPROVERS:
+        raise ValidationError(
+            "Out-of-band field approval requires a non-automated human approver identity"
+        )
+    return cleaned
+
+
+def _hash_approval_token(token: str) -> str:
+    return hashlib.sha256(token.strip().encode("utf-8")).hexdigest()
+
+
+def _compute_commands_sha256_for_change(staged: StagedChangeRecord) -> str:
+    payload = {
+        "device": staged.device_name,
+        "vendor": staged.vendor,
+        "commands": staged.commands,
+        "diff_hash": staged.diff_hash,
+    }
+    encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _compute_commands_sha256_for_plan(
+    staged_records: Sequence[StagedChangeRecord],
+) -> str:
+    payload = [
+        {
+            "change_id": s.change_id,
+            "device": s.device_name,
+            "vendor": s.vendor,
+            "commands": s.commands,
+            "diff_hash": s.diff_hash,
+        }
+        for s in staged_records
+    ]
+    encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def _default_transport_builder(config: ConnectionConfig) -> DeviceTransport:
     if config.transport_type == TransportType.SERIAL:
         return SerialTransport(config)
@@ -352,8 +454,232 @@ class FieldOperationsService:
 
         self._staged_dir = runtime_dir / "staged_changes"
         self._plans_dir = runtime_dir / "batch_plans"
+        self._approvals_dir = runtime_dir / "field_approvals"
         self._backups_dir = runtime_dir / "backups" / "field"
         self._triage_dir = runtime_dir / "triage"
+
+    def issue_approval(
+        self,
+        *,
+        target_kind: Literal["staged_change", "batch_plan"],
+        target_id: str,
+        expected_hash: str,
+        approver: str,
+        ttl_minutes: int = 15,
+        acknowledge_lockout_risk: bool = False,
+    ) -> IssuedFieldApproval:
+        """Issue an out-of-band single-use expiring approval token bound to exact content."""
+        human = _validate_human_approver(approver)
+        if ttl_minutes < 1 or ttl_minutes > 120:
+            raise ValidationError("Approval TTL must be between 1 and 120 minutes")
+        safe_target_id = _assert_safe_record_id(target_id, label="target_id")
+
+        if target_kind == "staged_change":
+            staged = self._load_staged(safe_target_id)
+            if staged.status != "staged":
+                raise ApprovalInvalidatedError(
+                    f"Staged change '{safe_target_id}' has status '{staged.status}', cannot approve"
+                )
+            if not hmac.compare_digest(expected_hash.strip(), staged.diff_hash):
+                raise ApprovalInvalidatedError(
+                    f"diff_hash mismatch while approving staged change '{safe_target_id}'"
+                )
+            if not self._drivers.has_driver(staged.vendor):
+                raise ValidationError(
+                    f"Cannot approve write for '{staged.device_name}': "
+                    f"vendor '{staged.vendor}' driver is "
+                    f"{VerificationStatus.NOT_IMPLEMENTED.value}."
+                )
+            if not staged.syntax_valid:
+                raise ValidationError(
+                    "Cannot approve invalid staged config: " + "; ".join(staged.syntax_errors)
+                )
+            device_scope = [staged.device_name]
+            content_hash = staged.diff_hash
+            commands_sha256 = _compute_commands_sha256_for_change(staged)
+            highest_risk: str = staged.anti_lockout.risk_level
+        else:
+            plan = self._load_plan(safe_target_id)
+            if not hmac.compare_digest(expected_hash.strip(), plan.plan_hash):
+                raise ApprovalInvalidatedError(
+                    f"plan_hash mismatch while approving batch plan '{safe_target_id}'"
+                )
+            live_staged = [self._load_staged(s.change_id) for s in plan.staged_changes]
+            for live_item, snap_item in zip(live_staged, plan.staged_changes, strict=True):
+                if live_item.status != "staged" or not hmac.compare_digest(
+                    live_item.diff_hash, snap_item.diff_hash
+                ):
+                    raise ApprovalInvalidatedError(
+                        f"Staged step '{live_item.change_id}' changed since batch plan staging"
+                    )
+                if not self._drivers.has_driver(live_item.vendor) or not live_item.syntax_valid:
+                    raise ValidationError(
+                        f"Batch step '{live_item.device_name}' is not eligible for write approval"
+                    )
+            device_scope = [s.device_name for s in live_staged]
+            content_hash = plan.plan_hash
+            commands_sha256 = _compute_commands_sha256_for_plan(live_staged)
+            highest_risk = plan.highest_risk
+
+        if highest_risk in {"HIGH", "CRITICAL"} and not acknowledge_lockout_risk:
+            raise ValidationError(
+                f"Target '{safe_target_id}' has anti-lockout risk '{highest_risk}'; "
+                "re-run with explicit acknowledge_lockout_risk (--ack-lockout)."
+            )
+
+        raw_token = f"nea-apr-{secrets.token_urlsafe(24)}"
+        self._redactor.register_secret(raw_token)
+        now = datetime.now(UTC)
+        record = FieldApprovalRecord(
+            approval_id=str(uuid.uuid4()),
+            target_kind=target_kind,
+            target_id=safe_target_id,
+            device_scope=device_scope,
+            content_hash=content_hash,
+            commands_sha256=commands_sha256,
+            highest_risk=highest_risk,
+            lockout_acknowledged=(
+                acknowledge_lockout_risk or highest_risk not in {"HIGH", "CRITICAL"}
+            ),
+            approver=human,
+            os_user=getpass.getuser(),
+            issued_at=now,
+            expires_at=now + timedelta(minutes=ttl_minutes),
+            token_hash=_hash_approval_token(raw_token),
+        )
+        self._save_approval(record)
+        if self._audit is not None:
+            self._audit.record(
+                actor=human,
+                action="field.approval.issued",
+                resource_type=target_kind,
+                resource_id=safe_target_id,
+                outcome="success",
+                details={
+                    "approval_id": record.approval_id,
+                    "device_scope": device_scope,
+                    "content_hash": content_hash,
+                    "commands_sha256": commands_sha256,
+                    "highest_risk": highest_risk,
+                    "lockout_acknowledged": record.lockout_acknowledged,
+                    "expires_at": record.expires_at.isoformat(),
+                    "os_user": record.os_user,
+                },
+            )
+        return IssuedFieldApproval(record=record, approval_token=raw_token)
+
+    def _consume_approval(
+        self,
+        *,
+        approval_id: str | None,
+        approval_token: str | None,
+        target_kind: Literal["staged_change", "batch_plan"],
+        target_id: str,
+        device_scope: list[str],
+        content_hash: str,
+        commands_sha256: str,
+        highest_risk: str,
+        consumer_actor: str,
+    ) -> FieldApprovalRecord:
+        if approval_token:
+            self._redactor.register_secret(approval_token.strip())
+
+        def _deny(reason: str, exc_cls: type[Exception], msg: str) -> None:
+            if self._audit is not None:
+                self._audit.record(
+                    actor=consumer_actor,
+                    action="field.approval.denied",
+                    resource_type=target_kind,
+                    resource_id=target_id,
+                    outcome="denied",
+                    details={"approval_id": approval_id, "reason": reason},
+                )
+            raise exc_cls(msg)
+
+        if not approval_id or not approval_token:
+            _deny(
+                "missing_approval_token",
+                ApprovalRequiredError,
+                f"Live execution of {target_kind} '{target_id}' requires out-of-band "
+                "approval_id and approval_token from 'nea approve'; boolean "
+                "confirmed_by_human cannot authorize MCP writes.",
+            )
+        assert approval_id is not None and approval_token is not None
+        safe_id = _assert_safe_record_id(approval_id, label="approval_id")
+        path = self._approvals_dir / f"{safe_id}.json"
+        if not path.is_file():
+            _deny(
+                "approval_not_found",
+                ApprovalRequiredError,
+                f"Out-of-band approval '{safe_id}' not found",
+            )
+        record = FieldApprovalRecord.model_validate_json(path.read_text(encoding="utf-8"))
+        if record.status != "active":
+            _deny(
+                f"approval_already_{record.status}",
+                ApprovalInvalidatedError,
+                f"Approval '{safe_id}' is '{record.status}' and cannot be replayed",
+            )
+        now = datetime.now(UTC)
+        if now > record.expires_at:
+            record.status = "expired"
+            self._save_approval(record)
+            _deny(
+                "approval_expired",
+                ApprovalInvalidatedError,
+                f"Approval '{safe_id}' expired at {record.expires_at.isoformat()}",
+            )
+        if not hmac.compare_digest(_hash_approval_token(approval_token), record.token_hash):
+            _deny(
+                "invalid_approval_token",
+                ApprovalInvalidatedError,
+                f"Invalid approval_token for approval '{safe_id}'",
+            )
+        if (
+            record.target_kind != target_kind
+            or record.target_id != target_id
+            or record.device_scope != device_scope
+        ):
+            _deny(
+                "approval_scope_mismatch",
+                ApprovalInvalidatedError,
+                f"Approval '{safe_id}' is not bound to '{target_id}' or {device_scope}",
+            )
+        if not (
+            hmac.compare_digest(record.content_hash, content_hash)
+            and hmac.compare_digest(record.commands_sha256, commands_sha256)
+        ):
+            _deny(
+                "approval_content_tampered",
+                ApprovalInvalidatedError,
+                f"Approval '{safe_id}' invalidated because hash or commands changed",
+            )
+        if highest_risk in {"HIGH", "CRITICAL"} and not record.lockout_acknowledged:
+            _deny(
+                "lockout_risk_unacknowledged",
+                ApprovalInvalidatedError,
+                f"Approval '{safe_id}' lacks anti-lockout risk acknowledgment",
+            )
+
+        record.status = "consumed"
+        record.consumed_at = now
+        record.consumed_by = consumer_actor
+        self._save_approval(record)
+        if self._audit is not None:
+            self._audit.record(
+                actor=consumer_actor,
+                action="field.approval.consumed",
+                resource_type=target_kind,
+                resource_id=target_id,
+                outcome="success",
+                details={
+                    "approval_id": record.approval_id,
+                    "approver": record.approver,
+                    "device_scope": record.device_scope,
+                    "content_hash": record.content_hash,
+                },
+            )
+        return record
 
     def list_com_ports(self) -> list[SerialPortInfo]:
         """Enumerate Windows COM ports and identify busy terminal emulator locks."""
@@ -754,21 +1080,36 @@ class FieldOperationsService:
         *,
         confirm_diff_hash: str,
         confirmed_by_human: bool = False,
+        approval_id: str | None = None,
+        approval_token: str | None = None,
+        require_approval_token: bool = False,
+        actor: str = "field_operator",
         enable_safety_timer: bool = False,
         safety_timer_minutes: int = 10,
         run_backup: bool = True,
         save_config: bool = True,
         prefer_serial: bool = False,
     ) -> ApplyStagedResult:
-        """Apply a staged configuration only after 1-step hash-bound human confirmation."""
+        """Apply a staged configuration after hash-bound approval and pre-change backup."""
         staged = self._load_staged(change_id)
         if staged.status == "applied":
             raise ApprovalInvalidatedError(
                 f"Staged change '{change_id}' was already applied; stage a new change first"
             )
-        if not confirmed_by_human:
-            raise ApprovalRequiredError(
-                f"Staged change '{change_id}' requires explicit confirmed_by_human=True"
+        use_token_gate = (
+            require_approval_token or approval_id is not None or approval_token is not None
+        )
+        if require_approval_token and (not approval_id or not approval_token):
+            self._consume_approval(
+                approval_id=approval_id,
+                approval_token=approval_token,
+                target_kind="staged_change",
+                target_id=staged.change_id,
+                device_scope=[staged.device_name],
+                content_hash=staged.diff_hash,
+                commands_sha256=_compute_commands_sha256_for_change(staged),
+                highest_risk=staged.anti_lockout.risk_level,
+                consumer_actor=actor,
             )
         if not hmac.compare_digest(confirm_diff_hash.strip(), staged.diff_hash):
             raise ApprovalInvalidatedError(
@@ -783,21 +1124,42 @@ class FieldOperationsService:
             raise ValidationError(
                 "Staged config failed driver syntax validation: " + "; ".join(staged.syntax_errors)
             )
+        consumed_approval: FieldApprovalRecord | None = None
+        if use_token_gate:
+            consumed_approval = self._consume_approval(
+                approval_id=approval_id,
+                approval_token=approval_token,
+                target_kind="staged_change",
+                target_id=staged.change_id,
+                device_scope=[staged.device_name],
+                content_hash=staged.diff_hash,
+                commands_sha256=_compute_commands_sha256_for_change(staged),
+                highest_risk=staged.anti_lockout.risk_level,
+                consumer_actor=actor,
+            )
+        elif not confirmed_by_human:
+            raise ApprovalRequiredError(
+                f"Staged change '{change_id}' requires explicit confirmed_by_human=True"
+            )
 
         dev = self._inventory.get_device(staged.device_name)
         cfg = self._inventory.to_connection_config(dev.name, prefer_serial=prefer_serial)
         enable_secret = (
             self._vault.retrieve_secret(dev.enable_vault_key) if dev.enable_vault_key else None
         )
-        transport, secret, en_sec = self._open_transport(cfg, enable_key=dev.enable_vault_key)
-        self._redactor.register_secret(secret)
-        self._redactor.register_secret(en_sec or enable_secret)
 
+        transport: DeviceTransport | None = None
         backup_dto: FieldBackupDTO | None = None
         verify_results: list[CommandResult] = []
         saved = False
+        stage_reached = "connect"
         try:
+            transport, secret, en_sec = self._open_transport(cfg, enable_key=dev.enable_vault_key)
+            self._redactor.register_secret(secret)
+            self._redactor.register_secret(en_sec or enable_secret)
+
             if run_backup:
+                stage_reached = "pre_backup"
                 cfg_cmd = _RUNNING_CONFIG_CMD.get(staged.vendor, "show running-config")
                 pre_cfg = transport.send_command(cfg_cmd).output
                 backup_dto = self._save_backup_text(
@@ -808,6 +1170,7 @@ class FieldOperationsService:
                 )
 
             if enable_safety_timer and staged.vendor in _SAFETY_TIMER_CMD:
+                stage_reached = "safety_timer"
                 timer_cmds = [
                     tpl.format(minutes=safety_timer_minutes, seconds=safety_timer_minutes * 60)
                     for tpl in _SAFETY_TIMER_CMD[staged.vendor]
@@ -818,15 +1181,18 @@ class FieldOperationsService:
                     else:
                         transport.send_config_commands([tcmd])
 
+            stage_reached = "config_push"
             transport.send_config_commands(staged.commands)
 
             if save_config and staged.vendor in _SAVE_CONFIG_CMD:
+                stage_reached = "save_config"
                 transport.send_command(_SAVE_CONFIG_CMD[staged.vendor])
                 saved = True
 
             if enable_safety_timer and staged.vendor == "cisco":
                 transport.send_command("reload cancel")
 
+            stage_reached = "verify"
             for vcmd in staged.verify_commands:
                 self._guard.assert_read_only(vcmd, vendor=staged.vendor)
                 vres = transport.send_command(vcmd)
@@ -838,7 +1204,7 @@ class FieldOperationsService:
             self._save_staged(staged)
             if self._audit is not None:
                 self._audit.record(
-                    actor="field_operator",
+                    actor=actor,
                     action="field.config.applied",
                     resource_type="field_device",
                     resource_id=dev.name,
@@ -847,6 +1213,10 @@ class FieldOperationsService:
                         "change_id": staged.change_id,
                         "diff_hash": staged.diff_hash,
                         "command_count": len(staged.commands),
+                        "backup_sha256": backup_dto.sha256 if backup_dto else None,
+                        "safety_timer_enabled": enable_safety_timer,
+                        "approval_id": consumed_approval.approval_id if consumed_approval else None,
+                        "approver": consumed_approval.approver if consumed_approval else actor,
                     },
                 )
             return ApplyStagedResult(
@@ -867,16 +1237,28 @@ class FieldOperationsService:
             safe_err = self._redactor.redact_text(str(exc))
             if self._audit is not None:
                 self._audit.record(
-                    actor="field_operator",
+                    actor=actor,
                     action="field.config.failed",
                     resource_type="field_device",
                     resource_id=dev.name,
                     outcome="failure",
-                    details={"change_id": staged.change_id, "error": safe_err},
+                    details={
+                        "change_id": staged.change_id,
+                        "stage_reached": stage_reached,
+                        "error_type": type(exc).__name__,
+                        "backup_path": backup_dto.file_path if backup_dto else None,
+                        "backup_sha256": backup_dto.sha256 if backup_dto else None,
+                        "safety_timer_enabled": enable_safety_timer,
+                        "approval_id": consumed_approval.approval_id if consumed_approval else None,
+                        "error": safe_err,
+                    },
                 )
-            raise ValidationError(f"Apply failed on '{dev.name}': {safe_err}") from exc
+            raise ValidationError(
+                f"Apply failed on '{dev.name}' during {stage_reached}: {safe_err}"
+            ) from exc
         finally:
-            transport.disconnect()
+            if transport is not None:
+                transport.disconnect()
 
     def stage_batch_plan(self, manifest_path: Path | str) -> BatchStagedPlan:
         """Parse multi-floor YAML manifest, validate DAG ordering, and stage each device."""
@@ -955,22 +1337,54 @@ class FieldOperationsService:
         *,
         confirm_plan_hash: str,
         confirmed_by_human: bool = False,
+        approval_id: str | None = None,
+        approval_token: str | None = None,
+        require_approval_token: bool = False,
+        actor: str = "field_operator",
         dry_run: bool = False,
     ) -> BatchExecutionReport:
         """Execute a staged multi-floor plan in DAG order, blocking dependents on failure."""
-        plan_file = self._plans_dir / f"{plan_id}.json"
-        if not plan_file.is_file():
-            raise NotFoundError(f"Staged batch plan not found: {plan_id}")
-        plan = BatchStagedPlan.model_validate_json(plan_file.read_text(encoding="utf-8"))
+        plan = self._load_plan(plan_id)
+        consumed_batch_approval: FieldApprovalRecord | None = None
 
         if not dry_run:
-            if not confirmed_by_human:
-                raise ApprovalRequiredError(
-                    f"Batch plan '{plan_id}' requires confirmed_by_human=True"
+            live_staged = [self._load_staged(s.change_id) for s in plan.staged_changes]
+            live_cmd_sha = _compute_commands_sha256_for_plan(live_staged)
+            live_devices = [s.device_name for s in live_staged]
+            use_token_gate = (
+                require_approval_token or approval_id is not None or approval_token is not None
+            )
+            if require_approval_token and (not approval_id or not approval_token):
+                self._consume_approval(
+                    approval_id=approval_id,
+                    approval_token=approval_token,
+                    target_kind="batch_plan",
+                    target_id=plan.plan_id,
+                    device_scope=live_devices,
+                    content_hash=plan.plan_hash,
+                    commands_sha256=live_cmd_sha,
+                    highest_risk=plan.highest_risk,
+                    consumer_actor=actor,
                 )
             if not hmac.compare_digest(confirm_plan_hash.strip(), plan.plan_hash):
                 raise ApprovalInvalidatedError(
                     f"plan_hash mismatch for batch plan '{plan_id}'"
+                )
+            if use_token_gate:
+                consumed_batch_approval = self._consume_approval(
+                    approval_id=approval_id,
+                    approval_token=approval_token,
+                    target_kind="batch_plan",
+                    target_id=plan.plan_id,
+                    device_scope=live_devices,
+                    content_hash=plan.plan_hash,
+                    commands_sha256=live_cmd_sha,
+                    highest_risk=plan.highest_risk,
+                    consumer_actor=actor,
+                )
+            elif not confirmed_by_human:
+                raise ApprovalRequiredError(
+                    f"Batch plan '{plan_id}' requires confirmed_by_human=True"
                 )
 
         manifest_raw = yaml.safe_load(Path(plan.manifest_path).read_text(encoding="utf-8"))
@@ -1036,6 +1450,8 @@ class FieldOperationsService:
                     staged.change_id,
                     confirm_diff_hash=staged.diff_hash,
                     confirmed_by_human=True,
+                    require_approval_token=False,
+                    actor=actor,
                     enable_safety_timer=step_spec.enable_safety_timer,
                 )
                 graph.mark_completed(sid)
@@ -1088,6 +1504,29 @@ class FieldOperationsService:
             bkp = Path(r.backup_path).name if r.backup_path else "-"
             rep_lines.append(f"| {r.step_id} | {r.device_name} | {r.status} | {bkp} | {r.detail} |")
         rep_path.write_text("\n".join(rep_lines) + "\n", encoding="utf-8")
+
+        if self._audit is not None:
+            self._audit.record(
+                actor=actor,
+                action="field.batch.executed",
+                resource_type="batch_plan",
+                resource_id=plan.plan_id,
+                outcome="success" if failed == 0 else "partial_failure",
+                details={
+                    "plan_hash": plan.plan_hash,
+                    "dry_run": dry_run,
+                    "approval_id": (
+                        consumed_batch_approval.approval_id if consumed_batch_approval else None
+                    ),
+                    "approver": (
+                        consumed_batch_approval.approver if consumed_batch_approval else actor
+                    ),
+                    "passed": passed,
+                    "failed": failed,
+                    "blocked": blocked,
+                    "dry_run_count": dry_cnt,
+                },
+            )
 
         return BatchExecutionReport(
             plan_id=plan.plan_id,
@@ -1264,10 +1703,25 @@ class FieldOperationsService:
         return target.read_text(encoding="utf-8")
 
     def _load_staged(self, change_id: str) -> StagedChangeRecord:
-        path = self._staged_dir / f"{change_id}.json"
+        safe_id = _assert_safe_record_id(change_id, label="change_id")
+        path = self._staged_dir / f"{safe_id}.json"
         if not path.is_file():
-            raise NotFoundError(f"Staged change not found: {change_id}")
+            raise NotFoundError(f"Staged change not found: {safe_id}")
         return StagedChangeRecord.model_validate_json(path.read_text(encoding="utf-8"))
+
+    def _load_plan(self, plan_id: str) -> BatchStagedPlan:
+        safe_id = _assert_safe_record_id(plan_id, label="plan_id")
+        path = self._plans_dir / f"{safe_id}.json"
+        if not path.is_file():
+            raise NotFoundError(f"Staged batch plan not found: {safe_id}")
+        return BatchStagedPlan.model_validate_json(path.read_text(encoding="utf-8"))
+
+    def _save_approval(self, record: FieldApprovalRecord) -> None:
+        self._approvals_dir.mkdir(parents=True, exist_ok=True)
+        (self._approvals_dir / f"{record.approval_id}.json").write_text(
+            record.model_dump_json(indent=2),
+            encoding="utf-8",
+        )
 
     @staticmethod
     def _analyze_triage_outputs(

@@ -270,6 +270,9 @@ class FieldValidationEvidenceRecord(BaseModel):
     evidence_source: Literal["self_reported", "session_transcript", "external_ci_lab"] = (
         "self_reported"
     )
+    transport_mode: Literal["ssh", "serial", "ssh_jump", "simulator", "offline_mock"] = (
+        "offline_mock"
+    )
     recorded_at: datetime
     topology: str = Field(min_length=3, max_length=300)
     vendor: str = Field(min_length=2, max_length=32)
@@ -292,6 +295,7 @@ def compute_evidence_attestation_hmac(record: FieldValidationEvidenceRecord, key
             record.run_id,
             record.verification_level,
             record.evidence_source,
+            record.transport_mode,
             record.vendor,
             record.device_model,
             record.os_version,

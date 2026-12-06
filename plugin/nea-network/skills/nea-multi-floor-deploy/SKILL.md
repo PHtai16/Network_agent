@@ -14,6 +14,6 @@ description: Chuẩn bị bộ file cấu hình riêng từng thiết bị và t
 - Với switch mới chưa mở quản trị từ xa, hướng dẫn cắm cáp COM và chạy `nea bootstrap --com COM3 --file <bootstrap.cfg>` để nạp IP quản trị và SSH ban đầu.
 
 ## Bước 3. Stage và đẩy hàng loạt theo DAG
-- Gọi `nea_stage_batch_plan` trỏ tới `manifest.yaml` để kiểm cú pháp toàn bộ thiết bị, sắp xếp thứ tự DAG và nhận `plan_hash`.
-- Hiển thị bảng tóm tắt rủi ro từng tầng cho kỹ sư xác nhận một bước rồi mới gọi `nea_execute_batch_plan`. Hệ thống tự khóa các nhánh phụ thuộc phía sau nếu một switch tầng gặp lỗi.
+- Gọi `nea_stage_batch_plan` trỏ tới `manifest.yaml` để kiểm cú pháp toàn bộ thiết bị, sắp xếp thứ tự DAG và nhận `plan_hash`. Có thể gọi `nea_execute_batch_plan` với `dry_run=true` ở chế độ chỉ đọc để kiểm tra toàn bộ kế hoạch.
+- Khi đẩy cấu hình thật qua MCP, hiển thị bảng tóm tắt rủi ro từng tầng và hướng dẫn kỹ sư tự chạy `.venv\Scripts\nea.exe approve --plan <plan_id> --hash <plan_hash>` ở CLI riêng để lấy `approval_id` và `approval_token` dùng một lần trước khi gọi `nea_execute_batch_plan`. Hệ thống tự khóa các nhánh phụ thuộc phía sau nếu một switch tầng gặp lỗi.
 - Khi cần bàn giao hồ sơ cuối cùng cho công trình, dùng `nea_export_report` cho project tương ứng hoặc chạy CLI offline `nea deploy --plan manifest.yaml` khi phòng server mất 4G.

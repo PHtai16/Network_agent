@@ -232,3 +232,11 @@ Khi phát hiện bất kỳ sai lệch nào có khả năng gây mất kết n�
 - **Cơ sở dữ liệu bền vững**: SQLite với 28+ bảng quản lý chặt chẽ quan hệ Project, thiết bị, capability, topology, cấu hình, phiên bản, workflow, phê duyệt, triển khai, kiểm thử và tri thức thông qua khóa ngoại và transaction. Thiết kế Repository Pattern cho phép chuyển đổi sang PostgreSQL khi nâng cấp quy mô nhiều người dùng.
 - **Quản lý bí mật**: Toàn bộ mật khẩu SSH, enable secret và PPPoE credentials được lưu trong Windows Credential Vault; tầng cơ sở dữ liệu chỉ lưu metadata tham chiếu. Bộ lọc redaction quét mọi chuỗi nhạy cảm trước khi ghi file log, lưu session transcript, phát sự kiện WebSocket, ghi vào Knowledge Base hay xuất tài liệu bàn giao.
 - **Kiểm soát tài nguyên máy local**: Sử dụng giới hạn concurrency cho các phiên khảo sát, connection pool dùng lại phiên SSH hợp lệ, cơ chế hủy tác vụ từ người dùng và khóa phiên độc quyền trên cổng COM Windows.
+
+---
+
+## 9. Bổ sung Định hướng V3.0.1: MCP + Portable Skills và Cổng Phê duyệt Ngoài luồng
+
+1. **Vai trò chuyên gia mạng cho AI Host ngoài**: Antigravity và Claude Code đóng vai trò AI Host tiếp nhận yêu cầu và điều phối, đọc bộ kỹ năng dùng chung trong `plugin/nea-network/skills/<skill-name>/SKILL.md` và gọi tới 48 MCP tools tại `apps/mcp_server/server.py` qua JSON-RPC 2.0 `stdio`. Giao diện `apps/desktop` chuyển sang vai trò tùy chọn kế thừa V1 và không còn ưu tiên mở rộng.
+2. **Cổng phê duyệt ngoài luồng trên đường ghi thực địa**: Hai công cụ ghi trực tiếp `nea_apply_staged_config` và `nea_execute_batch_plan` khi `dry_run=false` không chấp nhận cờ boolean do LLM truyền. Người vận hành phải tự cấp cặp `approval_id` và `approval_token` dùng một lần có thời hạn qua lệnh CLI `.venv\Scripts\nea.exe approve`.
+3. **Ràng buộc toàn vẹn và chống sử dụng lại**: Hệ thống chỉ lưu `token_hash` SHA-256 trên `.runtime/field_approvals/`, khóa chặt `device_scope`, `diff_hash` hoặc `plan_hash`, `commands_sha256` của toàn bộ tập lệnh đã stage, kiểm tra xác nhận rủi ro `HIGH`/`CRITICAL` từ `AntiLockoutAnalyzer`, đánh dấu `consumed` trước khi mở kết nối thiết bị, ép sao lưu trước khi ghi qua MCP và ghi nhận chi tiết từng giai đoạn vào bảng `audit_logs` kể cả khi timeout.

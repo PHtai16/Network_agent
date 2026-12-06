@@ -114,6 +114,8 @@ class _StageConfigArgs(BaseModel):
 class _ApplyStagedConfigArgs(BaseModel):
     change_id: str = Field(min_length=1)
     confirm_diff_hash: str = Field(min_length=8)
+    approval_id: str | None = None
+    approval_token: str | None = None
     confirmed_by_human: bool = False
     enable_safety_timer: bool = False
     safety_timer_minutes: int = Field(default=10, ge=1, le=120)
@@ -129,6 +131,8 @@ class _StageBatchPlanArgs(BaseModel):
 class _ExecuteBatchPlanArgs(BaseModel):
     plan_id: str = Field(min_length=1)
     confirm_plan_hash: str = Field(min_length=8)
+    approval_id: str | None = None
+    approval_token: str | None = None
     confirmed_by_human: bool = False
     dry_run: bool = False
 
@@ -703,19 +707,11 @@ class NEAMCPServer:
         self._register(
             name="nea_apply_staged_config",
             description=(
-                "Apply staged CLI commands after 1-step diff_hash confirmation and auto-backup."
+                "Apply staged CLI commands after out-of-band single-use expiring approval_id + "
+                "approval_token confirmation (from 'nea approve') and mandatory auto-backup."
             ),
             args_model=_ApplyStagedConfigArgs,
-            handler=lambda a: self._container.field_ops.apply_staged_config(
-                a["change_id"],
-                confirm_diff_hash=a["confirm_diff_hash"],
-                confirmed_by_human=a["confirmed_by_human"],
-                enable_safety_timer=a["enable_safety_timer"],
-                safety_timer_minutes=a["safety_timer_minutes"],
-                run_backup=a["run_backup"],
-                save_config=a["save_config"],
-                prefer_serial=a["prefer_serial"],
-            ).model_dump(mode="json"),
+            handler=self._handle_apply_staged_config,
         )
         self._register(
             name="nea_stage_batch_plan",
@@ -728,15 +724,12 @@ class NEAMCPServer:
         self._register(
             name="nea_execute_batch_plan",
             description=(
-                "Execute a staged multi-floor plan in DAG order after explicit plan_hash confirm."
+                "Execute a staged multi-floor plan in DAG order (read-only when dry_run=true; "
+                "live execution requires out-of-band approval_id + approval_token from "
+                "'nea approve')."
             ),
             args_model=_ExecuteBatchPlanArgs,
-            handler=lambda a: self._container.field_ops.execute_batch_plan(
-                a["plan_id"],
-                confirm_plan_hash=a["confirm_plan_hash"],
-                confirmed_by_human=a["confirmed_by_human"],
-                dry_run=a["dry_run"],
-            ).model_dump(mode="json"),
+            handler=self._handle_execute_batch_plan,
         )
         self._register(
             name="nea_rollback_or_guide",
@@ -1095,6 +1088,43 @@ class NEAMCPServer:
                 for f in facts
             ]
         return {"device": dev.model_dump(mode="json"), "facts": fact_rows}
+
+    def _handle_apply_staged_config(self, args: dict[str, Any]) -> dict[str, Any]:
+        token = args.get("approval_token")
+        if isinstance(token, str) and token.strip():
+            self._container.redactor.register_secret(token.strip())
+        if not args["run_backup"]:
+            raise MCPPolicyError(
+                "MCP policy forbids run_backup=False on nea_apply_staged_config; "
+                "pre-change backup is mandatory."
+            )
+        return self._container.field_ops.apply_staged_config(
+            args["change_id"],
+            confirm_diff_hash=args["confirm_diff_hash"],
+            approval_id=args.get("approval_id"),
+            approval_token=token,
+            require_approval_token=True,
+            actor="external_mcp_client",
+            enable_safety_timer=args["enable_safety_timer"],
+            safety_timer_minutes=args["safety_timer_minutes"],
+            run_backup=True,
+            save_config=args["save_config"],
+            prefer_serial=args["prefer_serial"],
+        ).model_dump(mode="json")
+
+    def _handle_execute_batch_plan(self, args: dict[str, Any]) -> dict[str, Any]:
+        token = args.get("approval_token")
+        if isinstance(token, str) and token.strip():
+            self._container.redactor.register_secret(token.strip())
+        return self._container.field_ops.execute_batch_plan(
+            args["plan_id"],
+            confirm_plan_hash=args["confirm_plan_hash"],
+            approval_id=args.get("approval_id"),
+            approval_token=token,
+            require_approval_token=not args["dry_run"],
+            actor="external_mcp_client",
+            dry_run=args["dry_run"],
+        ).model_dump(mode="json")
 
     def _handle_import_requirement_text(self, args: dict[str, Any]) -> dict[str, Any]:
         file_rec, items = self._container.requirement_service.import_file(

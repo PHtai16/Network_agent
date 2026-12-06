@@ -266,9 +266,25 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
         assert rerun_report.passed is True
         assert rerun_report.reused_workflow_id == verified.knowledge_item_id
 
-        # 4. FIELD_VALIDATED requires VERIFIED + human reviewer + tamper-evident artifact
-        with pytest.raises(NotFoundError):
+        # 4. FIELD_VALIDATED requires VERIFIED + attestation_key + human reviewer + real provenance
+        with pytest.raises(ValidationError, match="attestation_key"):
             wf_memory.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="tai.nguyen",
+                evidence_path=tmp_runtime_settings.runtime_dir / "field_evidence" / "any.json",
+                evidence_summary="Unconfigured attestation_key must fail",
+            )
+
+        attested_key = b"test-runtime-attestation-key"
+        attested_store = WorkflowMemoryStore(
+            knowledge_service=container.knowledge_service,
+            redactor=container.redactor,
+            evidence_roots=(tmp_runtime_settings.runtime_dir.resolve(),),
+            attestation_key=attested_key,
+        )
+
+        with pytest.raises(NotFoundError):
+            attested_store.mark_field_validated(
                 knowledge_item_id=verified.knowledge_item_id,
                 reviewer="tai.nguyen",
                 evidence_path=tmp_runtime_settings.runtime_dir / "field_evidence" / "missing.json",
@@ -278,7 +294,7 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
         outside_ev = tmp_path / "outside_ev.json"
         outside_ev.write_text("{}", encoding="utf-8")
         with pytest.raises(AuthorizationError):
-            wf_memory.mark_field_validated(
+            attested_store.mark_field_validated(
                 knowledge_item_id=verified.knowledge_item_id,
                 reviewer="tai.nguyen",
                 evidence_path=outside_ev,
@@ -286,11 +302,12 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
             )
 
         ev_dir = tmp_runtime_settings.runtime_dir / "field_evidence"
-        bad_hash_path = wf_memory.write_evidence_artifact(
+        bad_hash_path = attested_store.write_evidence_artifact(
             target_dir=ev_dir,
             run_id="gns3-tamper-01",
             verification_level="SIMULATOR_VERIFIED",
             evidence_source="external_ci_lab",
+            transport_mode="simulator",
             topology="C9300-Lab",
             vendor="cisco",
             device_model="Catalyst 9300",
@@ -303,18 +320,19 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
         tampered["log_excerpt"] = "tampered log line after hashing"
         bad_hash_path.write_text(json.dumps(tampered), encoding="utf-8")
         with pytest.raises(ValidationError):
-            wf_memory.mark_field_validated(
+            attested_store.mark_field_validated(
                 knowledge_item_id=verified.knowledge_item_id,
                 reviewer="tai.nguyen",
                 evidence_path=bad_hash_path,
                 evidence_summary="Tampered SHA-256 must fail",
             )
 
-        self_reported_path = wf_memory.write_evidence_artifact(
+        self_reported_path = attested_store.write_evidence_artifact(
             target_dir=ev_dir,
             run_id="gns3-self-01",
             verification_level="SIMULATOR_VERIFIED",
             evidence_source="self_reported",
+            transport_mode="simulator",
             topology="C9300-Lab",
             vendor="cisco",
             device_model="Catalyst 9300",
@@ -324,18 +342,41 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
             passed=True,
         )
         with pytest.raises(ValidationError, match="self_reported"):
-            wf_memory.mark_field_validated(
+            attested_store.mark_field_validated(
                 knowledge_item_id=verified.knowledge_item_id,
                 reviewer="tai.nguyen",
                 evidence_path=self_reported_path,
                 evidence_summary="Self-reported caller JSON must fail",
             )
 
-        auto_exec_path = wf_memory.write_evidence_artifact(
+        mock_mode_path = attested_store.write_evidence_artifact(
+            target_dir=ev_dir,
+            run_id="gns3-mock-01",
+            verification_level="SIMULATOR_VERIFIED",
+            evidence_source="external_ci_lab",
+            transport_mode="offline_mock",
+            topology="C9300-Lab",
+            vendor="cisco",
+            device_model="Catalyst 9300",
+            os_version="IOS-XE 17.9.4",
+            executor_identity="tai.nguyen",
+            log_excerpt="show vlan id 20 -> offline mock run cannot promote",
+            passed=True,
+        )
+        with pytest.raises(ValidationError, match="Offline mock"):
+            attested_store.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="tai.nguyen",
+                evidence_path=mock_mode_path,
+                evidence_summary="Offline mock evidence must fail",
+            )
+
+        auto_exec_path = attested_store.write_evidence_artifact(
             target_dir=ev_dir,
             run_id="gns3-auto-01",
             verification_level="SIMULATOR_VERIFIED",
             evidence_source="external_ci_lab",
+            transport_mode="simulator",
             topology="C9300-Lab",
             vendor="cisco",
             device_model="Catalyst 9300",
@@ -345,18 +386,19 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
             passed=True,
         )
         with pytest.raises(ValidationError):
-            wf_memory.mark_field_validated(
+            attested_store.mark_field_validated(
                 knowledge_item_id=verified.knowledge_item_id,
                 reviewer="tai.nguyen",
                 evidence_path=auto_exec_path,
                 evidence_summary="Automated executor must fail",
             )
 
-        failed_run_path = wf_memory.write_evidence_artifact(
+        failed_run_path = attested_store.write_evidence_artifact(
             target_dir=ev_dir,
             run_id="gns3-fail-02",
             verification_level="SIMULATOR_VERIFIED",
             evidence_source="external_ci_lab",
+            transport_mode="simulator",
             topology="C9300-Lab",
             vendor="cisco",
             device_model="Catalyst 9300",
@@ -366,7 +408,7 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
             passed=False,
         )
         with pytest.raises(ValidationError):
-            wf_memory.mark_field_validated(
+            attested_store.mark_field_validated(
                 knowledge_item_id=verified.knowledge_item_id,
                 reviewer="tai.nguyen",
                 evidence_path=failed_run_path,
@@ -379,18 +421,12 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
             "SW-CORE#show vlan id 20\n20 CAMERA active Gi1/0/5, Gi1/0/6\n",
             encoding="utf-8",
         )
-        attested_key = b"test-runtime-attestation-key"
-        attested_store = WorkflowMemoryStore(
-            knowledge_service=container.knowledge_service,
-            redactor=container.redactor,
-            evidence_roots=(tmp_runtime_settings.runtime_dir.resolve(),),
-            attestation_key=attested_key,
-        )
         valid_ev_path = attested_store.write_evidence_artifact(
             target_dir=ev_dir,
             run_id="gns3-lab-run-042",
             verification_level="SIMULATOR_VERIFIED",
             evidence_source="session_transcript",
+            transport_mode="simulator",
             transcript_path=transcript_file,
             topology="[PC]---[C9300-GNS3]",
             vendor="cisco",
@@ -400,6 +436,14 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
             log_excerpt="SW-CORE# show vlan id 20 -> 20 CAMERA active Gi1/0/5, Gi1/0/6",
             passed=True,
         )
+        with pytest.raises(ValidationError, match="verified human reviewer"):
+            attested_store.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="unknown",
+                evidence_path=valid_ev_path,
+                evidence_summary="Unauthenticated reviewer must fail",
+            )
+
         forged_path = ev_dir / "gns3-forged.json"
         forged_obj = json.loads(valid_ev_path.read_text(encoding="utf-8"))
         forged_obj["attestation_hmac"] = None
@@ -412,6 +456,19 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
                 evidence_summary="Missing HMAC must fail",
             )
 
+        # Mutating transport_mode after HMAC signing fails HMAC check
+        mode_tamper_path = ev_dir / "gns3-mode-tamper.json"
+        mode_tamper_obj = json.loads(valid_ev_path.read_text(encoding="utf-8"))
+        mode_tamper_obj["transport_mode"] = "ssh"
+        mode_tamper_path.write_text(json.dumps(mode_tamper_obj), encoding="utf-8")
+        with pytest.raises(ValidationError, match="attestation_hmac mismatch"):
+            attested_store.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="tai.nguyen",
+                evidence_path=mode_tamper_path,
+                evidence_summary="Mutated transport_mode must fail HMAC",
+            )
+
         field_wf = attested_store.mark_field_validated(
             knowledge_item_id=verified.knowledge_item_id,
             reviewer="tai.nguyen",
@@ -422,6 +479,7 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
         assert field_wf.verification_level == "SIMULATOR_VERIFIED"
         assert field_wf.device_evidence_ref == "gns3-lab-run-042"
 
+        # Tampered transcript file fails transcript_sha256 check
         transcript_file.write_text("tampered transcript content\n", encoding="utf-8")
         assert compute_evidence_attestation_hmac(
             FieldValidationEvidenceRecord.model_validate(
@@ -437,11 +495,74 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
                 evidence_summary="Tampered transcript must fail",
             )
 
+        # Missing transcript file fails NotFoundError
+        transcript_file.unlink()
+        with pytest.raises(NotFoundError):
+            attested_store.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="tai.nguyen",
+                evidence_path=valid_ev_path,
+                evidence_summary="Missing transcript must fail",
+            )
+
+        # PHYSICAL_DEVICE_VERIFIED rejects simulator mode and external_ci_lab without transcript
+        bad_phys_mode = attested_store.write_evidence_artifact(
+            target_dir=ev_dir,
+            run_id="phys-bad-mode-01",
+            verification_level="PHYSICAL_DEVICE_VERIFIED",
+            evidence_source="external_ci_lab",
+            transport_mode="simulator",
+            topology="[PC]---[C9300-SIM]",
+            vendor="cisco",
+            device_model="Catalyst 9300",
+            os_version="IOS-XE 17.9.4",
+            executor_identity="tai.nguyen",
+            log_excerpt="SW-CORE# show vlan id 20 -> simulator claiming physical",
+            passed=True,
+        )
+        with pytest.raises(ValidationError, match="session_transcript"):
+            attested_store.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="tai.nguyen",
+                evidence_path=bad_phys_mode,
+                evidence_summary="PHYSICAL_DEVICE_VERIFIED requires session_transcript",
+            )
+
+        phys_transcript = tmp_runtime_settings.runtime_dir / "transcripts" / "phys-cat9300.log"
+        phys_transcript.write_text(
+            "SW-CORE#show vlan id 20\n20 CAMERA active Gi1/0/5\n",
+            encoding="utf-8",
+        )
+        phys_sim_transport = attested_store.write_evidence_artifact(
+            target_dir=ev_dir,
+            run_id="phys-bad-transport-02",
+            verification_level="PHYSICAL_DEVICE_VERIFIED",
+            evidence_source="session_transcript",
+            transport_mode="simulator",
+            transcript_path=phys_transcript,
+            topology="[PC]---[C9300-SIM]",
+            vendor="cisco",
+            device_model="Catalyst 9300",
+            os_version="IOS-XE 17.9.4",
+            executor_identity="tai.nguyen",
+            log_excerpt="SW-CORE# show vlan id 20 -> wrong transport mode",
+            passed=True,
+        )
+        with pytest.raises(ValidationError, match="real transport_mode"):
+            attested_store.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="tai.nguyen",
+                evidence_path=phys_sim_transport,
+                evidence_summary="PHYSICAL_DEVICE_VERIFIED rejects simulator transport",
+            )
+
         phys_ev_path = attested_store.write_evidence_artifact(
             target_dir=ev_dir,
             run_id="phys-cat9300-01",
             verification_level="PHYSICAL_DEVICE_VERIFIED",
-            evidence_source="external_ci_lab",
+            evidence_source="session_transcript",
+            transport_mode="ssh",
+            transcript_path=phys_transcript,
             topology="[PC]---[C9300-PHYS]",
             vendor="cisco",
             device_model="Catalyst 9300",
@@ -463,6 +584,7 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
             run_id="gns3-lab-run-043",
             verification_level="SIMULATOR_VERIFIED",
             evidence_source="external_ci_lab",
+            transport_mode="simulator",
             topology="[PC]---[C9300-GNS3]",
             vendor="cisco",
             device_model="Catalyst 9300",

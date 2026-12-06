@@ -9,7 +9,7 @@ import json
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import uvicorn
@@ -175,6 +175,41 @@ def build_parser() -> argparse.ArgumentParser:
     p_dep.add_argument("--dry-run", action="store_true")
     p_dep.add_argument("--yes", action="store_true", help="Skip interactive YES confirmation")
     p_dep.add_argument("--json", action="store_true", dest="as_json")
+
+    # nea approve (out-of-band single-use expiring approval token for MCP writes)
+    p_apr = sub.add_parser(
+        "approve",
+        parents=[common],
+        help="Issue an out-of-band single-use expiring approval token for MCP write tools",
+    )
+    apr_tgt = p_apr.add_mutually_exclusive_group(required=True)
+    apr_tgt.add_argument("--change", dest="change_id", help="Staged change_id to approve")
+    apr_tgt.add_argument("--plan", dest="plan_id", help="Staged batch plan_id to approve")
+    p_apr.add_argument(
+        "--hash",
+        "--diff-hash",
+        "--plan-hash",
+        required=True,
+        dest="expected_hash",
+        help="Exact diff_hash or plan_hash shown during staging",
+    )
+    p_apr.add_argument(
+        "--approver",
+        default=getpass.getuser(),
+        help="Human operator identity issuing approval",
+    )
+    p_apr.add_argument(
+        "--ttl-minutes",
+        type=int,
+        default=15,
+        help="Approval expiration window in minutes (1-120)",
+    )
+    p_apr.add_argument(
+        "--ack-lockout",
+        action="store_true",
+        help="Required when anti-lockout risk is HIGH or CRITICAL",
+    )
+    p_apr.add_argument("--json", action="store_true", dest="as_json")
 
     # nea docs
     p_docs = sub.add_parser("docs", parents=[common], help="Search offline vendor handbooks")
@@ -343,6 +378,9 @@ def main(
 
         if args.command == "deploy":
             return _handle_deploy_cli(args, container, input_fn=input_fn)
+
+        if args.command == "approve":
+            return _handle_approve_cli(args, container)
 
         if args.command == "docs":
             return _handle_docs_cli(args, container)
@@ -628,6 +666,43 @@ def _handle_deploy_cli(
             f"BLOCKED={report.blocked_count}. Report: {report.report_path}"
         )
     return 0 if report.failed_count == 0 else 2
+
+
+def _handle_approve_cli(args: argparse.Namespace, container: AppContainer) -> int:
+    target_kind: Literal["staged_change", "batch_plan"] = (
+        "staged_change" if args.change_id else "batch_plan"
+    )
+    target_id = str(args.change_id or args.plan_id)
+    issued = container.field_ops.issue_approval(
+        target_kind=target_kind,
+        target_id=target_id,
+        expected_hash=args.expected_hash,
+        approver=args.approver,
+        ttl_minutes=args.ttl_minutes,
+        acknowledge_lockout_risk=args.ack_lockout,
+    )
+    if args.as_json:
+        print(
+            json.dumps(
+                {
+                    "approval_id": issued.record.approval_id,
+                    "approval_token": issued.approval_token,
+                    "target_kind": issued.record.target_kind,
+                    "target_id": issued.record.target_id,
+                    "device_scope": issued.record.device_scope,
+                    "content_hash": issued.record.content_hash,
+                    "highest_risk": issued.record.highest_risk,
+                    "expires_at": issued.record.expires_at.isoformat(),
+                },
+                indent=2,
+            )
+        )
+    else:
+        console.print(f"Approval ID: {issued.record.approval_id}")
+        console.print(f"Approval Token (one-time): {issued.approval_token}")
+        console.print(f"Devices: {', '.join(issued.record.device_scope)}")
+        console.print(f"Expires At: {issued.record.expires_at.isoformat()}")
+    return 0
 
 
 def _handle_docs_cli(args: argparse.Namespace, container: AppContainer) -> int:

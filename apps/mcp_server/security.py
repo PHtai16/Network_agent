@@ -28,6 +28,10 @@ FORBIDDEN_MCP_TOOLS: frozenset[str] = frozenset(
         "read_secret",
         "get_credential",
         "dump_vault",
+        "issue_approval",
+        "grant_approval",
+        "field_approve",
+        "create_approval_token",
     }
 )
 
@@ -38,6 +42,9 @@ _FORBIDDEN_SUBSTRINGS: tuple[str, ...] = (
     "powershell",
     "self_approve",
     "bypass_approval",
+    "issue_approval",
+    "grant_approval",
+    "field_approve",
     "dump_vault",
     "read_secret",
     "get_credential",

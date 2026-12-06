@@ -7,7 +7,7 @@ Tài liệu này rà soát toàn bộ 48 MCP tools hiện đăng ký trong [serv
 | Nhóm phân loại | Số lượng | Tiêu chí nhận định | Định hướng V3.1 |
 | :--- | :---: | :--- | :--- |
 | `Essential` | 16 | Thiết yếu cho đọc thiết bị, triaging, sao lưu, diff, stage, rollback và tra cứu sổ tay hãng | Giữ nguyên và tối ưu schema mô tả |
-| `Unsafe` | 2 | Thao tác ghi thiết bị dựa vào cờ boolean `confirmed_by_human` do MCP client truyền vào, chưa ràng buộc approval token ngoài phiên LLM như `nea_execute_deployment` | Bắt buộc gắn mã xác nhận ngoài luồng LLM hoặc hợp nhất cơ chế duyệt token |
+| `Unsafe` | 2 | Đã chuyển sang cổng `FieldApprovalRecord` dùng một lần có hạn 15 phút gắn `device_scope`, `content_hash` và `commands_sha256` từ `nea approve`; giữ nhãn theo dõi do AI Host chạy cùng tài khoản OS cục bộ nên vẫn cần giới hạn quyền shell trên Host | Tiếp tục tách quyền người duyệt trên Host và dọn schema `confirmed_by_human` cũ |
 | `Useful` | 11 | Hữu ích cho triển khai nhiều tầng DAG, đối soát topology, duyệt L0-L3, kiểm thử sau thay đổi, xuất báo cáo và Workflow Memory | Giữ nguyên ở profile nâng cao |
 | `Duplicate` | 5 | Trùng năng lực thực địa với nhóm `Essential` hoặc `Useful` | Gộp hoặc đánh dấu deprecated |
 | `Legacy` | 14 | Phục vụ mô hình quản lý Project/Workflow V1 trên SQLite, ít dùng trong tác vụ thực địa V3 | Tách nhóm tùy chọn hoặc ẩn khỏi chế độ mặc định |
@@ -32,8 +32,8 @@ Tài liệu này rà soát toàn bộ 48 MCP tools hiện đăng ký trong [serv
 | 14 | `nea_get_vendor_config_reference` | Read | `Essential` | `device-configuration`, `firewall-diagnostics`, `switching-diagnostics`, `routing-diagnostics` | Lấy quy tắc commit, save, rollback và lệnh xác minh theo hãng |
 | 15 | `nea_search_vendor_docs` | Read | `Essential` | Tất cả 7 Skills | Tìm đoạn tài liệu liên quan trong 11 sổ tay Markdown và ghi chú thực địa |
 | 16 | `nea_save_field_note` | Write | `Essential` | `network-troubleshooting`, `device-configuration` | Lưu kinh nghiệm xử lý sự cố đã lọc bí mật vào `references/my-notes` |
-| 17 | `nea_apply_staged_config` | Write | `Unsafe` | `device-configuration` | Ghi thật qua `confirmed_by_human` kiểu boolean do client truyền; V3.1 cần token ngoài phiên LLM |
-| 18 | `nea_execute_batch_plan` | Write | `Unsafe` | `device-configuration` | Đẩy cấu hình hàng loạt DAG qua `confirmed_by_human` boolean; V3.1 cần nâng cấp cơ chế duyệt ngoài luồng |
+| 17 | `nea_apply_staged_config` | Write | `Unsafe` | `device-configuration` | Bắt buộc `approval_id`, `approval_token` dùng một lần từ `nea approve` và `run_backup=true`; còn giới hạn tin cậy theo OS user cục bộ |
+| 18 | `nea_execute_batch_plan` | Write | `Unsafe` | `device-configuration` | Chế độ `dry_run=true` chỉ đọc; ghi thật bắt buộc `approval_id` và `approval_token` từ `nea approve` ràng buộc `plan_hash` và `commands_sha256` |
 | 19 | `nea_stage_batch_plan` | Write | `Useful` | `device-configuration` | Stage manifest nhiều tầng theo thứ tự DAG |
 | 20 | `nea_list_hypotheses` | Read | `Useful` | `network-troubleshooting`, `switching-diagnostics`, `routing-diagnostics` | Đọc giả thuyết điều tra thích ứng đã lưu trong Project |
 | 21 | `nea_generate_blueprint` | Write | `Useful` | `device-configuration` | Sinh NetworkBlueprint kiểm tra IPAM, VLAN và PPPoE |
@@ -64,6 +64,12 @@ Tài liệu này rà soát toàn bộ 48 MCP tools hiện đăng ký trong [serv
 | 46 | `nea_get_workflow_status` | Read | `Legacy` | Không gán cho Skill V3 | Xem trạng thái workflow V1 theo `workflow_id` |
 | 47 | `nea_get_deployment_status` | Read | `Legacy` | Không gán cho Skill V3 | Xem tiến độ deployment V1 trong Project |
 | 48 | `nea_generate_documentation_preview` | Read | `Legacy` | Không gán cho Skill V3 | Xem trước báo cáo bàn giao 14 mục của Project V1 |
+
+## 4. Ranh giới Xác thực và Ủy quyền trên 48 MCP Tools
+
+- **Biên vận chuyển `stdio` cục bộ**: MCP Server chạy cục bộ trên máy Windows của kỹ sư qua JSON-RPC 2.0 `stdio`, kế thừa ngữ cảnh tài khoản hệ điều hành đang đăng nhập và không mở cổng lắng nghe mạng ngoài.
+- **Chặn tool và đường dẫn tệp**: `MCPSecurityGuard` từ chối ngay mã `-32003` mọi tên tool chứa lệnh shell tự do, trích xuất vault hay tự phê duyệt `self_approve`, `issue_approval`, `grant_approval`; `_assert_mcp_file_path` giới hạn đường dẫn tệp trong workspace hoặc `runtime_dir`.
+- **Biên chỉ đọc và ghi thiết bị**: Mọi lệnh đọc đều qua `ReadOnlyCommandGuard` và lọc bí mật `SecretRedactor`. Các lệnh ghi trực tiếp qua `nea_apply_staged_config` hoặc `nea_execute_batch_plan` khi `dry_run=false` không còn tin cờ boolean từ LLM, mà bắt buộc dùng `approval_id` và `approval_token` cấp ngoài luồng từ `nea approve`, kiểm tra `run_backup=true`, `AntiLockoutAnalyzer` và lưu vết thất bại theo từng giai đoạn.
 
 ## 3. Ánh xạ từ 7 Skills V3.0 sang MCP Tools Hiện có
 

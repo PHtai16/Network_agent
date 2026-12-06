@@ -103,8 +103,21 @@ _AUTOMATED_ACTORS: frozenset[str] = frozenset(
         "native_ai_chat",
         "training_loop",
         "simulator",
+        "automated",
+        "unknown",
+        "anonymous",
+        "none",
+        "null",
+        "unverified",
     }
 )
+
+
+def _assert_human_identity(name: str, *, role: str) -> str:
+    cleaned = name.strip()
+    if len(cleaned) < 2 or cleaned.lower() in _AUTOMATED_ACTORS:
+        raise ValidationError(f"FIELD_VALIDATED requires a verified human {role}")
+    return cleaned
 
 # Strictly matched against blind ScenarioAgentInput.input_telemetry CLI outputs only.
 _TELEMETRY_DIAGNOSIS_RULES: tuple[tuple[str, str, str, str], ...] = (
@@ -1106,6 +1119,9 @@ class WorkflowMemoryStore:
         evidence_source: Literal["self_reported", "session_transcript", "external_ci_lab"] = (
             "self_reported"
         ),
+        transport_mode: Literal["ssh", "serial", "ssh_jump", "simulator", "offline_mock"] = (
+            "offline_mock"
+        ),
         transcript_path: Path | None = None,
     ) -> Path:
         """Persist a redacted, SHA-256-hashed field/simulator evidence JSON artifact."""
@@ -1142,6 +1158,7 @@ class WorkflowMemoryStore:
             run_id=run_id,
             verification_level=verification_level,
             evidence_source=evidence_source,
+            transport_mode=transport_mode,
             recorded_at=datetime.now(UTC),
             topology=topology,
             vendor=normalize_vendor_key(vendor) or vendor,
@@ -1185,8 +1202,12 @@ class WorkflowMemoryStore:
         evidence_summary: str = "",
     ) -> WorkflowMemoryRecord:
         """Advance VERIFIED -> FIELD_VALIDATED using a verified evidence artifact file."""
-        if reviewer.strip().lower() in _AUTOMATED_ACTORS:
-            raise ValidationError("FIELD_VALIDATED requires an explicit human reviewer")
+        clean_reviewer = _assert_human_identity(reviewer, role="reviewer")
+        if self._attestation_key is None:
+            raise ValidationError(
+                "Cannot promote workflow to FIELD_VALIDATED without a configured attestation_key; "
+                "transcript SHA-256 proves integrity only, not device or lab provenance."
+            )
         resolved = Path(evidence_path).resolve()
         if self._evidence_roots is not None and not any(
             resolved.is_relative_to(root) for root in self._evidence_roots
@@ -1205,14 +1226,28 @@ class WorkflowMemoryStore:
         except (ValueError, PydanticValidationError) as exc:
             raise ValidationError(f"Invalid field validation evidence artifact: {exc}") from exc
 
-        if record.executor_identity.strip().lower() in _AUTOMATED_ACTORS:
-            raise ValidationError("FIELD_VALIDATED requires a human executor_identity in evidence")
+        _assert_human_identity(record.executor_identity, role="executor_identity")
         if record.evidence_source == "self_reported":
             raise ValidationError(
                 "SHA-256 only verifies integrity; self_reported caller JSON cannot promote a "
                 "workflow to FIELD_VALIDATED. Provide a captured session_transcript or "
                 "external_ci_lab artifact."
             )
+        if record.transport_mode == "offline_mock":
+            raise ValidationError(
+                "Offline mock transport output cannot promote a workflow to FIELD_VALIDATED"
+            )
+        if record.verification_level == "PHYSICAL_DEVICE_VERIFIED":
+            if record.evidence_source != "session_transcript":
+                raise ValidationError(
+                    "PHYSICAL_DEVICE_VERIFIED requires evidence_source='session_transcript' "
+                    "backed by a captured transcript file"
+                )
+            if record.transport_mode not in {"ssh", "serial", "ssh_jump"}:
+                raise ValidationError(
+                    "PHYSICAL_DEVICE_VERIFIED requires a real transport_mode "
+                    "(ssh, serial, or ssh_jump)"
+                )
         if not record.passed:
             raise ValidationError("Cannot mark FIELD_VALIDATED from a failing evidence run")
         expected_hash = compute_evidence_sha256(record.log_excerpt)
@@ -1249,12 +1284,11 @@ class WorkflowMemoryStore:
                     "Referenced session transcript contains an unredacted registered secret"
                 )
 
-        if self._attestation_key is not None:
-            if not record.attestation_hmac:
-                raise ValidationError("Evidence artifact missing required attestation_hmac")
-            expected_hmac = compute_evidence_attestation_hmac(record, self._attestation_key)
-            if not hmac.compare_digest(record.attestation_hmac.lower(), expected_hmac):
-                raise ValidationError("Evidence artifact attestation_hmac mismatch")
+        if not record.attestation_hmac:
+            raise ValidationError("Evidence artifact missing required attestation_hmac")
+        expected_hmac = compute_evidence_attestation_hmac(record, self._attestation_key)
+        if not hmac.compare_digest(record.attestation_hmac.lower(), expected_hmac):
+            raise ValidationError("Evidence artifact attestation_hmac mismatch")
 
         current = self.get_workflow(knowledge_item_id)
         if normalize_vendor_key(record.vendor) != current.vendor:
@@ -1276,11 +1310,10 @@ class WorkflowMemoryStore:
             else "simulator_validation"
         )
         local_user = getpass.getuser()
-        attestation_mode = "hmac_verified" if self._attestation_key else "local_os_user_only"
         details = (
             f"[REF:{record.run_id}] sha256={record.log_sha256[:16]} "
-            f"source={record.evidence_source} attestation={attestation_mode} "
-            f"model={record.device_model} os={record.os_version} "
+            f"source={record.evidence_source} mode={record.transport_mode} "
+            f"attestation=hmac_verified model={record.device_model} os={record.os_version} "
             f"topo={record.topology} executor={record.executor_identity} "
             f"os_user={local_user} {evidence_summary}".strip()
         )
@@ -1289,7 +1322,7 @@ class WorkflowMemoryStore:
             source_type=src,
             evidence_summary=details,
             passed_regression=True,
-            actor=reviewer,
+            actor=clean_reviewer,
             strip_project_identifiers=True,
         )
         return self._item_to_workflow(updated)
@@ -1732,6 +1765,7 @@ def build_training_loop(
     container: AppContainer,
     *,
     drafts_dir: Path | None = None,
+    attestation_key: bytes | None = None,
 ) -> tuple[ContinuousLearningLoop, WorkflowMemoryStore, SkillSynthesizer]:
     """Wire ScenarioGenerator, Simulator, WorkflowMemoryStore, and SkillSynthesizer to container."""
     generator = ScenarioGenerator()
@@ -1739,6 +1773,7 @@ def build_training_loop(
         knowledge_service=container.knowledge_service,
         redactor=container.redactor,
         evidence_roots=(container.settings.runtime_dir.resolve(),),
+        attestation_key=attestation_key,
     )
     simulator = ScenarioSimulator(
         field_docs=container.field_docs,
