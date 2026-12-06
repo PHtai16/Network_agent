@@ -37,7 +37,7 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["apps*", "configs*", "core*", "database*", "drivers*", "network*", "security*", "transports*"]
+include = ["ai*", "apps*", "configs*", "core*", "database*", "documentation*", "drivers*", "integrations*", "network*", "sdk*", "security*", "transports*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

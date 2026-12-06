@@ -61,7 +61,7 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 | Phase 6 | Network Planning, Reconciliation & Topology | 9 / 9 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `0c0877c` |
 | Phase 7 | Configuration Engine | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `2cfeba3` |
 | Phase 8 | Skill Runner, Workflow & Deployment | 9 / 9 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `6b53f2d`, `d947ca2` |
-| Phase 9 | Validation, Recovery & Skills E2E | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 9 | Validation, Recovery & Skills E2E | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 9 Verified |
 | Phase 10 | Documentation Engine | 0 / 6 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 11 | Native AI Chat & Skill UI | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 12 | MCP Server & External Integration | 0 / 8 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
@@ -185,15 +185,15 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 **Tiêu chí nghiệm thu Phase 8**: Skill Runner điều phối chạy được cả hai Core Workflow, khôi phục sau restart, không thể triển khai khi thiếu hoặc sai lệch approval, chặn tác vụ phụ thuộc khi gặp lỗi và theo dõi trực tiếp trên GUI. -> **ĐÃ ĐẠT**
 
 ### Phase 9 - Validation, Recovery & Skills E2E
-- [ ] `P09.01` Xây dựng Validation Engine kiểm thử trạng thái thực tế sau triển khai cho đủ 6 nhóm: Device, VLAN, Routing, Services, Security và End-to-End. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P09.02` Gắn Acceptance Test tương ứng cho từng yêu cầu với 5 trạng thái kết quả `PASS`, `FAIL`, `WARNING`, `NOT_TESTED`, `BLOCKED` và lưu bằng chứng kiểm thử. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P09.03` Xây dựng màn hình Validation Dashboard trên GUI hiển thị chi tiết kết quả và bằng chứng theo từng yêu cầu. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P09.04` Xây dựng Recovery Manager quản lý Pre-change Backup, Configuration Snapshot, Deployment Checkpoint và Failure Recovery. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P09.05` Xây dựng Rollback Eligibility Checker đánh giá model, firmware, cơ chế lưu, truy cập ngoài băng và nguy cơ mất kết nối, tự động dừng và xuất Manual Recovery Guide khi không thể rollback an toàn. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P09.06` Chạy bộ kiểm thử tích hợp Validation - Discovery và Recovery tests cho backup restore, checkpoint lỗi và ngắt kết nối giữa chừng. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P09.07` **MILESTONE-SKILLS-E2E**: Chạy nghiệm thu sớm đầu cuối cho cả 2 Core Skills `incident-investigation` và `network-deployment` trên bộ Đợt 1 Cisco, MikroTik, Fortinet qua mock/simulator từ tiếp nhận yêu cầu, khảo sát, đối soát, lập kế hoạch, phê duyệt, triển khai đến xác minh sau thay đổi. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [x] `P09.01` Xây dựng Validation Engine kiểm thử trạng thái thực tế sau triển khai cho đủ 6 nhóm: Device, VLAN, Routing, Services, Security và End-to-End. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `network/validation/engine.py` `ValidationEngineService` tách khỏi Driver, không tự đánh `PASS` khi thiếu evidence
+- [x] `P09.02` Gắn Acceptance Test tương ứng cho từng yêu cầu với 5 trạng thái kết quả `PASS`, `FAIL`, `WARNING`, `NOT_TESTED`, `BLOCKED` và lưu bằng chứng kiểm thử. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `ValidationResultModel` lưu `evidence_json` đã redact kèm liên kết `requirement_id` và `source`
+- [x] `P09.03` Xây dựng màn hình Validation Dashboard trên GUI hiển thị chi tiết kết quả và bằng chứng theo từng yêu cầu. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `apps/desktop/src/components/ValidationRecoveryView.tsx` và REST `/validations*`, `/recovery*`
+- [x] `P09.04` Xây dựng Recovery Manager quản lý Pre-change Backup, Configuration Snapshot, Deployment Checkpoint và Failure Recovery. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `network/recovery/manager.py`, bảng `recovery_records` (Alembic `b4e2a9c10f31`), kiểm tra SHA-256 trước khôi phục
+- [x] `P09.05` Xây dựng Rollback Eligibility Checker đánh giá model, firmware, cơ chế lưu, truy cập ngoài băng và nguy cơ mất kết nối, tự động dừng và xuất Manual Recovery Guide khi không thể rollback an toàn. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `check_rollback_eligibility()` chặn Wave 2, thiếu backup, sai SHA-256 và đổi management plane không có OOB kèm sinh Markdown guide
+- [x] `P09.06` Chạy bộ kiểm thử tích hợp Validation - Discovery và Recovery tests cho backup restore, checkpoint lỗi và ngắt kết nối giữa chừng. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `tests/integration/test_phase9_validation_recovery_and_skills_e2e.py`
+- [x] `P09.07` **MILESTONE-SKILLS-E2E**: Chạy nghiệm thu sớm đầu cuối cho cả 2 Core Skills `incident-investigation` và `network-deployment` trên bộ Đợt 1 Cisco, MikroTik, Fortinet qua mock/simulator từ tiếp nhận yêu cầu, khảo sát, đối soát, lập kế hoạch, phê duyệt, triển khai đến xác minh sau thay đổi. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `test_milestone_skills_e2e_incident_and_deployment_wave1` PASS qua 2 vòng đời `AppContainer`, full suite 45/45 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 120 file, `vite build` sạch
 
-**Tiêu chí nghiệm thu Phase 9**: Có bằng chứng kiểm thử cho từng yêu cầu, rollback hoặc hướng dẫn khôi phục có kiểm soát và hoàn tất mốc nghiệm thu sớm E2E cho cả 2 Core Skills trên nhóm thiết bị Đợt 1.
+**Tiêu chí nghiệm thu Phase 9**: Có bằng chứng kiểm thử cho từng yêu cầu, rollback hoặc hướng dẫn khôi phục có kiểm soát và hoàn tất mốc nghiệm thu sớm E2E cho cả 2 Core Skills trên nhóm thiết bị Đợt 1. -> **ĐÃ ĐẠT**
 
 ### Phase 10 - Documentation Engine
 - [ ] `P10.01` Xây dựng Report Generator tổng hợp đầy đủ 14 hạng mục hồ sơ mạng từ dữ liệu thật của Project, bao gồm cả kết quả từ `incident-investigation` và `network-deployment`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
@@ -280,8 +280,8 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | MODULE 08 | Configuration Engine | Layer 3 | Phase 7 | `OFFLINE_INTEGRATION_VERIFIED` | Template theo hãng Cisco/MikroTik/Fortinet, diff SHA-256, versioning, preflight và backup sạch |
 | MODULE 09 | Deployment Engine | Layer 3 & 4 | Phase 8 | `OFFLINE_INTEGRATION_VERIFIED` | Thực thi theo dependency qua Policy Engine, pre-change backup và idempotency |
 | MODULE 10 | Human Approval & Security Policy | Layer 3 & 5 | Phase 0, 8 | `OFFLINE_INTEGRATION_VERIFIED` | Phân cấp duyệt L0-L3, `ApprovalService`, Credential Vault, Authorization |
-| MODULE 11 | Validation Engine | Layer 3 | Phase 9 | `NOT_IMPLEMENTED` | Kiểm thử 6 nhóm sau triển khai và lưu bằng chứng |
-| MODULE 12 | Recovery & Rollback Manager | Layer 3 | Phase 9 | `NOT_IMPLEMENTED` | Backup, Checkpoint, Rollback Eligibility và Manual Guide |
+| MODULE 11 | Validation Engine | Layer 3 | Phase 9 | `OFFLINE_INTEGRATION_VERIFIED` | Kiểm thử 6 nhóm, 5 trạng thái và liên kết bằng chứng requirement |
+| MODULE 12 | Recovery & Rollback Manager | Layer 3 | Phase 9 | `OFFLINE_INTEGRATION_VERIFIED` | Snapshot, Rollback Eligibility Checker, Manual Recovery Guide và rollback có duyệt L2/L3 |
 | MODULE 13 | Documentation Engine | Layer 3 | Phase 10 | `NOT_IMPLEMENTED` | Xuất DOCX, XLSX, PDF, CSV, PNG/SVG, JSON |
 | MODULE 14 | Learning & Knowledge Engine | Layer 3 & 5 | Phase 13 | `NOT_IMPLEMENTED` | Kho tri thức theo Skill/thiết bị và phát hiện lỗi thời |
 
@@ -368,8 +368,9 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 2026-12-06 | `P07.01-P07.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 7 Configuration Engine: templates tách khỏi Driver cho Cisco/MikroTik/Fortinet, preflight chặn Wave 2 và drift chưa xử lý, unified diff SHA-256, versioning tự vô hiệu token cũ, backup lọc bí mật, tab Config Review; tích hợp lũy tiến `Phase 0-7` đạt 37/37 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 103 file, `vite build` sạch | `2cfeba3` |
 | 2026-12-06 | `P08.01-P08.09` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 8 Skill Runner, Workflow, Approval & Deployment: `SkillRunner` chuẩn 10/12 giai đoạn, `DependencyGraph` DAG lưu từng bước và phục hồi deployment gián đoạn sau restart, `ApprovalService` L0-L3 bền vững vô hiệu hóa token và kiểm tra chéo project/preflight, `DeploymentEngine` đa transport có idempotency và redaction, `EventBus` WebSocket lọc bí mật, GUI Approvals & Deploy kèm diff/rủi ro tường minh và live event stream; tích hợp lũy tiến `Phase 0-8` đạt 41/41 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 112 file, `vite build` sạch | `6b53f2d`, `d947ca2` |
 | 2026-12-06 | `STAGE-A-P0-P8` | `OFFLINE_INTEGRATION_VERIFIED` | Nghiệm thu tích hợp lũy tiến xuyên suốt `Phase 0-8` qua `tests/integration/test_stage_a_phase0_to_8_chain.py` trên một `AppContainer` thực tế: `Project -> Vault -> Requirement Import & Confirm -> Multi-hop Discovery -> Adaptive Investigation -> Planning/Topology -> Reconciliation -> Config Render/Diff -> SkillRunner -> Approval L3 + Invalidation -> Dependency Deployment -> Audit/EventBus`; full suite 42/42 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 113 file, `tsc` & `vite build` sạch | `629aa35` |
+| 2026-12-06 | `P09.01-P09.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 9 & `MILESTONE-SKILLS-E2E`: `ValidationEngineService` 6 nhóm/5 trạng thái, `RecoveryManager` & `RollbackEligibilityChecker` kèm Manual Recovery Guide, Alembic `b4e2a9c10f31` (33 bảng), GUI Validation Dashboard, và nghiệm thu E2E cả 2 Core Skills trên Cisco/MikroTik/Fortinet mock; tích hợp lũy tiến `Phase 0-9` đạt 45/45 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 120 file, `vite build` sạch | `HEAD` |
 
 ### Cảnh báo kỹ thuật và Blockers đang mở
 
 - **Môi trường phần cứng và đóng gói**: Chưa gắn thiết bị vật lý hoặc simulator GNS3/EVE-NG; `rustc` và `cargo` chưa cài trên máy phát triển nên Phase 1 đến Phase 13 ưu tiên chạy Local Web App với FastAPI + React/Vite.
-- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 9 - Validation, Recovery & Skills E2E** gồm Validation Engine 6 nhóm, Recovery Manager & Rollback Eligibility Checker kèm Manual Recovery Guide, Validation Dashboard và mốc nghiệm thu sớm `MILESTONE-SKILLS-E2E`.
+- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 10 - Documentation Engine** (Report Generator 14 hạng mục, xuất DOCX/PDF/XLSX/CSV/PNG/SVG/JSON sạch bí mật và Documentation Center trên GUI).

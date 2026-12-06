@@ -1,4 +1,4 @@
-"""ORM entities for all 31 NEA foundation tables."""
+"""ORM entities for all 33 NEA tables."""
 
 from __future__ import annotations
 
@@ -720,4 +720,56 @@ class AuditLogModel(Base):
     resource_id: Mapped[str] = mapped_column(String(128), nullable=False)
     outcome: Mapped[str] = mapped_column(String(32), nullable=False)
     details_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class RecoveryRecordModel(Base):
+    """Persistent controlled recovery evaluations, manual guides, and rollback history."""
+
+    __tablename__ = "recovery_records"
+    __table_args__ = (Index("ix_recovery_records_project_id", "project_id"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    project_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    device_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("devices.id", ondelete="SET NULL"), nullable=True
+    )
+    deployment_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("deployments.id", ondelete="SET NULL"), nullable=True
+    )
+    workflow_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True
+    )
+    backup_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("configuration_backups.id", ondelete="SET NULL"), nullable=True
+    )
+    action_kind: Mapped[str] = mapped_column(String(64), nullable=False)
+    eligible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    manual_guide_markdown: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class ChatMessageModel(Base):
+    """Durable project-scoped Native AI Chat conversation history."""
+
+    __tablename__ = "chat_messages"
+    __table_args__ = (
+        Index("ix_chat_messages_project_created", "project_id", "created_at"),
+        CheckConstraint(
+            "role IN ('user', 'assistant', 'system', 'tool')",
+            name="chat_message_role",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    project_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    metadata_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

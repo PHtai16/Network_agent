@@ -63,6 +63,13 @@ from network.reconciliation.engine import (
     DriftResolutionStatus,
     ReconciliationReport,
 )
+from network.recovery.models import (
+    ControlledRollbackRequest,
+    RecoveryRecordDTO,
+    RollbackEligibilityRequest,
+    RollbackEligibilityResult,
+    SnapshotRequest,
+)
 from network.requirements.models import (
     ConfirmRequirementRequest,
     ImportedFileContent,
@@ -70,6 +77,7 @@ from network.requirements.models import (
     RequirementItemDTO,
 )
 from network.topology.service import TopologyGraphView, TopologyNodeView
+from network.validation.models import ValidationRunDTO, ValidationRunRequest
 from transports.serial.connector import SerialPortInfo, detect_windows_com_ports
 from transports.session_manager.manager import ManagedSessionInfo
 
@@ -582,6 +590,78 @@ def create_app(
             stage_outputs=payload.stage_outputs,
             workflow_status=payload.workflow_status,
         )
+
+    @app.get(
+        "/api/v1/projects/{project_id}/validations",
+        response_model=list[ValidationRunDTO],
+    )
+    def list_project_validations(project_id: str) -> list[ValidationRunDTO]:
+        return resolved_container.validation_engine.list_runs(project_id)
+
+    @app.post(
+        "/api/v1/projects/{project_id}/validations/run",
+        response_model=ValidationRunDTO,
+        status_code=201,
+    )
+    def run_project_validation(
+        project_id: str,
+        payload: ValidationRunRequest,
+    ) -> ValidationRunDTO:
+        if payload.project_id != project_id:
+            raise ValidationError(
+                f"Path project_id '{project_id}' does not match payload '{payload.project_id}'"
+            )
+        return resolved_container.validation_engine.run_validation(payload)
+
+    @app.get(
+        "/api/v1/projects/{project_id}/recovery/history",
+        response_model=list[RecoveryRecordDTO],
+    )
+    def list_recovery_history(project_id: str) -> list[RecoveryRecordDTO]:
+        return resolved_container.recovery_manager.list_history(project_id)
+
+    @app.post(
+        "/api/v1/projects/{project_id}/recovery/eligibility",
+        response_model=RollbackEligibilityResult,
+    )
+    def check_rollback_eligibility(
+        project_id: str,
+        payload: RollbackEligibilityRequest,
+    ) -> RollbackEligibilityResult:
+        if payload.project_id != project_id:
+            raise ValidationError(
+                f"Path project_id '{project_id}' does not match payload '{payload.project_id}'"
+            )
+        return resolved_container.recovery_manager.check_rollback_eligibility(payload)
+
+    @app.post(
+        "/api/v1/projects/{project_id}/recovery/rollback",
+        response_model=RecoveryRecordDTO,
+    )
+    def execute_controlled_rollback(
+        project_id: str,
+        payload: ControlledRollbackRequest,
+    ) -> RecoveryRecordDTO:
+        if payload.project_id != project_id:
+            raise ValidationError(
+                f"Path project_id '{project_id}' does not match payload '{payload.project_id}'"
+            )
+        return resolved_container.recovery_manager.execute_controlled_rollback(payload)
+
+    @app.post(
+        "/api/v1/projects/{project_id}/recovery/snapshots",
+        response_model=ConfigBackupDTO,
+        status_code=201,
+    )
+    def create_recovery_snapshot(
+        project_id: str,
+        payload: SnapshotRequest,
+    ) -> ConfigBackupDTO:
+        if payload.project_id != project_id:
+            raise ValidationError(
+                f"Path project_id '{project_id}' does not match payload '{payload.project_id}'"
+            )
+        return resolved_container.recovery_manager.create_snapshot(payload)
 
     @app.websocket("/api/v1/ws/events")
     async def stream_live_events(

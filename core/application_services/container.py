@@ -28,8 +28,10 @@ from network.inventory.service import InventoryService
 from network.investigation.engine import AdaptiveInvestigationEngine
 from network.planning.service import NetworkPlanningService
 from network.reconciliation.engine import ReconciliationEngine
+from network.recovery.manager import RecoveryManager
 from network.requirements.service import RequirementService
 from network.topology.service import TopologyService
+from network.validation.engine import ValidationEngineService
 from security.audit.audit_logger import AuditLogService
 from security.credentials.vault import CredentialBackend, CredentialVaultService
 from security.redaction.redactor import SecretRedactor
@@ -147,6 +149,25 @@ class AppContainer:
             audit_service=self.audit_service,
             event_bus=self.event_bus,
             redactor=self.redactor,
+        )
+        self.validation_engine = ValidationEngineService(
+            self.session_factory,
+            driver_registry=self.driver_registry,
+            capability_registry=self.capability_registry,
+            session_manager=self.session_manager,
+            redactor=self.redactor,
+            audit_service=self.audit_service,
+            event_bus=self.event_bus,
+        )
+        self.recovery_manager = RecoveryManager(
+            self.session_factory,
+            config_engine=self.config_engine,
+            driver_registry=self.driver_registry,
+            capability_registry=self.capability_registry,
+            session_manager=self.session_manager,
+            redactor=self.redactor,
+            audit_service=self.audit_service,
+            event_bus=self.event_bus,
         )
         self.recovered_workflows: list[WorkflowSummaryDTO] = []
         self.interrupted_deployments: list[DeploymentResultDTO] = []

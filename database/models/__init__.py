@@ -1,9 +1,10 @@
-"""ORM models package exporting all 31 NEA foundation tables."""
+"""ORM models package exporting all 33 NEA tables."""
 
 from database.models.base import Base
 from database.models.entities import (
     ApprovalModel,
     AuditLogModel,
+    ChatMessageModel,
     ConfigurationBackupModel,
     ConfigurationModel,
     ConfigurationVersionModel,
@@ -23,6 +24,7 @@ from database.models.entities import (
     ProjectFileModel,
     ProjectModel,
     ReconciliationDriftModel,
+    RecoveryRecordModel,
     RequirementModel,
     SkillRunModel,
     TopologyEdgeModel,
@@ -39,6 +41,7 @@ __all__ = [
     "ApprovalModel",
     "AuditLogModel",
     "Base",
+    "ChatMessageModel",
     "ConfigurationBackupModel",
     "ConfigurationModel",
     "ConfigurationVersionModel",
@@ -58,6 +61,7 @@ __all__ = [
     "ProjectFileModel",
     "ProjectModel",
     "ReconciliationDriftModel",
+    "RecoveryRecordModel",
     "RequirementModel",
     "SkillRunModel",
     "TopologyEdgeModel",

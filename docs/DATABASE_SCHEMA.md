@@ -1,6 +1,6 @@
 # Thiết kế Cơ sở dữ liệu NEA - Database Schema
 
-Tài liệu này đặc tả cấu trúc **31 bảng SQLite** được quản lý qua SQLAlchemy 2.0 và Alembic trong giai đoạn nền tảng Phase 0, sẵn sàng chuyển đổi sang PostgreSQL khi mở rộng đa người dùng.
+Tài liệu này đặc tả cấu trúc **33 bảng SQLite** được quản lý qua SQLAlchemy 2.0 và Alembic (31 bảng nền tảng Phase 0 + 2 bảng mở rộng ở Phase 9/11), sẵn sàng chuyển đổi sang PostgreSQL khi mở rộng đa người dùng.
 
 ---
 
@@ -12,7 +12,7 @@ Tài liệu này đặc tả cấu trúc **31 bảng SQLite** được quản l�
 
 ---
 
-## 2. Danh sách 31 bảng chuẩn hóa
+## 2. Danh sách 33 bảng chuẩn hóa
 
 | STT | Tên bảng | Nhóm nghiệp vụ | Ràng buộc và khóa chính yếu |
 | :--- | :--- | :--- | :--- |
@@ -47,6 +47,8 @@ Tài liệu này đặc tả cấu trúc **31 bảng SQLite** được quản l�
 | 29 | `knowledge_evidence` | Learning Engine | FK `knowledge_item_id`, bằng chứng kiểm chứng |
 | 30 | `credentials_metadata` | Security Vault | FK `project_id`, `device_id`, `vault_key` duy nhất, không chứa secret |
 | 31 | `audit_logs` | Security Audit | Nhật ký append-only bất biến lưu `correlation_id`, `actor`, `action`, `details_json` |
+| 32 | `recovery_records` | Recovery Manager | FK `project_id`, `device_id`, `deployment_id`, `workflow_id`, `backup_id`, trạng thái `eligible` và `manual_guide_markdown` |
+| 33 | `chat_messages` | Native AI Chat | FK `project_id` (`ON DELETE CASCADE`), CHECK `role IN ('user','assistant','system','tool')`, `metadata_json` |
 
 ---
 

@@ -13,16 +13,19 @@ import {
   neaApi,
   ProjectSummary,
   ReconciliationReport,
+  RecoveryRecordDTO,
   RenderedConfigDTO,
   RequirementAnalysis,
   RequirementItem,
   SerialPortInfo,
   SkillSummary,
   TopologyGraphView,
+  ValidationRunDTO,
   WorkflowDetail,
   WorkflowEvent,
 } from "./api/client";
 import { TopologyView } from "./components/TopologyView";
+import { ValidationRecoveryView } from "./components/ValidationRecoveryView";
 
 type WorkspaceTab =
   | "workflows"
@@ -31,6 +34,7 @@ type WorkspaceTab =
   | "topology"
   | "configs"
   | "approvals"
+  | "validation"
   | "skills"
   | "audit";
 
@@ -72,6 +76,8 @@ export function App() {
   const [configBackups, setConfigBackups] = useState<ConfigBackupDTO[]>([]);
   const [approvals, setApprovals] = useState<ApprovalRecordDTO[]>([]);
   const [deployments, setDeployments] = useState<DeploymentResultDTO[]>([]);
+  const [validationRuns, setValidationRuns] = useState<ValidationRunDTO[]>([]);
+  const [recoveryHistory, setRecoveryHistory] = useState<RecoveryRecordDTO[]>([]);
   const [liveEvents, setLiveEvents] = useState<LiveEventDTO[]>([]);
   const [wsStatus, setWsStatus] = useState<"disconnected" | "connected">("disconnected");
   const [approvalReasons, setApprovalReasons] = useState<Record<string, string>>({});
@@ -127,6 +133,8 @@ export function App() {
         bkps,
         apprs,
         deps,
+        vals,
+        recs,
       ] = await Promise.all([
         neaApi.listWorkflows(projectId),
         neaApi.listAudit(projectId),
@@ -142,6 +150,8 @@ export function App() {
         neaApi.listBackups(projectId),
         neaApi.listApprovals(projectId),
         neaApi.listDeployments(projectId),
+        neaApi.listValidations(projectId),
+        neaApi.listRecoveryHistory(projectId),
       ]);
       setWorkflows(wfs);
       setAuditLogs(audits);
@@ -157,6 +167,8 @@ export function App() {
       setConfigBackups(bkps);
       setApprovals(apprs);
       setDeployments(deps);
+      setValidationRuns(vals);
+      setRecoveryHistory(recs);
       setSelectedWorkflowId((prev) =>
         prev && wfs.some((w) => w.id === prev) ? prev : wfs[0]?.id ?? null
       );
@@ -493,6 +505,13 @@ export function App() {
                 onClick={() => setActiveTab("approvals")}
               >
                 Approvals &amp; Deploy ({approvals.length})
+              </button>
+              <button
+                type="button"
+                className={activeTab === "validation" ? "active" : ""}
+                onClick={() => setActiveTab("validation")}
+              >
+                Validation &amp; Recovery ({validationRuns.length})
               </button>
               <button
                 type="button"
@@ -1056,6 +1075,30 @@ export function App() {
                   )}
                 </div>
               </div>
+            )}
+
+            {activeTab === "validation" && selectedProjectId && (
+              <ValidationRecoveryView
+                projectId={selectedProjectId}
+                devices={devices}
+                validationRuns={validationRuns}
+                recoveryHistory={recoveryHistory}
+                onRunValidation={async () => {
+                  await neaApi.runValidation(selectedProjectId, {
+                    project_id: selectedProjectId,
+                    offline_only: true,
+                  });
+                  await loadProjectData(selectedProjectId);
+                }}
+                onCheckEligibility={async (payload) => {
+                  const res = await neaApi.checkRollbackEligibility(selectedProjectId, {
+                    project_id: selectedProjectId,
+                    ...payload,
+                  });
+                  await loadProjectData(selectedProjectId);
+                  return res;
+                }}
+              />
             )}
 
             {activeTab === "skills" && (

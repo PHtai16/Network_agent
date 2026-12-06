@@ -267,6 +267,73 @@ export interface SkillRunDTO {
   completed_at: string | null;
 }
 
+export type ValidationStatus = "PASS" | "FAIL" | "WARNING" | "NOT_TESTED" | "BLOCKED";
+export type ValidationGroup =
+  | "DEVICE"
+  | "VLAN"
+  | "ROUTING"
+  | "SERVICES"
+  | "SECURITY"
+  | "END_TO_END";
+
+export interface ValidationResultDTO {
+  id: string;
+  validation_run_id: string;
+  requirement_id: string | null;
+  device_id: string | null;
+  test_group: ValidationGroup;
+  test_name: string;
+  expected_result: string;
+  actual_result: string;
+  status: ValidationStatus;
+  evidence: string;
+  source: string;
+  confidence: number;
+  reason: string;
+  timestamp: string;
+}
+
+export interface ValidationRunDTO {
+  id: string;
+  project_id: string;
+  deployment_id: string | null;
+  workflow_id: string | null;
+  started_at: string;
+  completed_at: string | null;
+  counts_by_status: Record<string, number>;
+  counts_by_group: Record<string, Record<string, number>>;
+  results: ValidationResultDTO[];
+}
+
+export interface RollbackEligibilityResult {
+  record_id: string;
+  project_id: string;
+  device_id: string;
+  backup_id: string | null;
+  eligible: boolean;
+  risk_level: string;
+  blocking_reasons: string[];
+  warnings: string[];
+  checks: Record<string, boolean>;
+  manual_recovery_guide: string | null;
+  created_at: string;
+}
+
+export interface RecoveryRecordDTO {
+  id: string;
+  project_id: string;
+  device_id: string | null;
+  deployment_id: string | null;
+  workflow_id: string | null;
+  backup_id: string | null;
+  action_kind: string;
+  eligible: boolean;
+  status: string;
+  reason: string;
+  manual_guide_markdown: string | null;
+  created_at: string;
+}
+
 export interface DeploymentStepDTO {
   id: string;
   device_id: string;
@@ -462,6 +529,32 @@ export const neaApi = {
     requestJson<DeploymentResultDTO[]>(`/api/v1/projects/${projectId}/deployments`),
   listSkillRuns: (projectId: string) =>
     requestJson<SkillRunDTO[]>(`/api/v1/projects/${projectId}/skill-runs`),
+  listValidations: (projectId: string) =>
+    requestJson<ValidationRunDTO[]>(`/api/v1/projects/${projectId}/validations`),
+  runValidation: (projectId: string, payload: { project_id: string; offline_only?: boolean }) =>
+    requestJson<ValidationRunDTO>(`/api/v1/projects/${projectId}/validations/run`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listRecoveryHistory: (projectId: string) =>
+    requestJson<RecoveryRecordDTO[]>(`/api/v1/projects/${projectId}/recovery/history`),
+  checkRollbackEligibility: (
+    projectId: string,
+    payload: {
+      project_id: string;
+      device_id: string;
+      has_out_of_band_access: boolean;
+      management_reachable: boolean;
+      affects_management_plane: boolean;
+    }
+  ) =>
+    requestJson<RollbackEligibilityResult>(
+      `/api/v1/projects/${projectId}/recovery/eligibility`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
 };
 
 export function buildEventsWebSocketUrl(projectId: string): string {
