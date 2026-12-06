@@ -17,6 +17,7 @@ from core.logging import configure_logging
 from core.skills.registry import SkillRegistry
 from core.workflow.engine import WorkflowService
 from database.session import create_db_engine, create_session_factory
+from drivers.base.registry import build_default_registries
 from security.audit.audit_logger import AuditLogService
 from security.credentials.vault import CredentialBackend, CredentialVaultService
 from security.redaction.redactor import SecretRedactor
@@ -70,6 +71,7 @@ class AppContainer:
             session_factory=self.session_factory,
             audit_service=self.audit_service,
         )
+        self.driver_registry, self.capability_registry = build_default_registries()
         self.recovered_workflows: list[WorkflowSummaryDTO] = []
         self._started = False
 

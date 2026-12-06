@@ -54,8 +54,8 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 | INIT | Khởi tạo kho dự án và bộ 5 tài liệu nền | 2 / 2 | 100% | DONE | - | `4c3c66f` |
 | Phase 0 | Architecture & Foundation | 11 / 11 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `857b6f9` |
 | Phase 1 | Desktop & Core Runtime | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `c309e70` |
-| Phase 2 | Device Connection Engine | 8 / 8 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 2 Verified |
-| Phase 3 | Device Driver Framework | 0 / 6 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 2 | Device Connection Engine | 8 / 8 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `fd49c40` |
+| Phase 3 | Device Driver Framework | 6 / 6 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 3 Verified |
 | Phase 4 | Discovery & Adaptive Investigation | 0 / 9 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 5 | Requirement Importer | 0 / 6 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 6 | Network Planning, Reconciliation & Topology | 0 / 9 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
@@ -115,14 +115,14 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 **Tiêu chí nghiệm thu Phase 2**: Phát hiện chính xác cổng COM, kết nối thành công với mock Serial và mock SSH, xử lý lỗi và timeout đúng chuẩn, quản lý độc quyền session và không rò rỉ credentials vào log. -> **ĐÃ ĐẠT**
 
 ### Phase 3 - Device Driver Framework
-- [ ] `P03.01` Xây dựng Generic Driver SDK với hợp đồng sạch tách biệt khỏi Configuration Engine: `identify_device()`, `connect()`, `disconnect()`, `collect_facts()`, `discover_interfaces()`, `discover_vlans()`, `discover_neighbors()`, `get_running_config()`, `validate_vendor_syntax()`, `backup_config()`, `apply_config()`, `verify_state()`, `restore_config()`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P03.02` Xây dựng Device Driver Registry và Device Capability Registry lưu Vendor, Model, Firmware Range, Supported Protocol, Supported/Unsupported Operations, Known Limitations và Verification Status. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P03.03` Xây dựng bộ Device Identification xác định vendor, model, OS và firmware theo từng mức độ tin cậy. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P03.04` Triển khai nhóm driver ưu tiên cho Cisco, MikroTik và Fortinet theo đúng model và capability thực tế. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P03.05` Thiết lập khung khai báo và mở rộng có kiểm chứng cho TP-Link, Juniper, Huawei, Ruijie và Aruba mà không tuyên bố hỗ trợ vượt quá phạm vi đã test. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P03.06` Chạy mock integration test cho hợp đồng driver, kiểm tra phân biệt unsupported capability và hoàn thiện `docs/DRIVER_SDK.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [x] `P03.01` Xây dựng Generic Driver SDK với hợp đồng sạch tách biệt khỏi Configuration Engine: `identify_device()`, `connect()`, `disconnect()`, `collect_facts()`, `discover_interfaces()`, `discover_vlans()`, `discover_neighbors()`, `get_running_config()`, `validate_vendor_syntax()`, `backup_config()`, `apply_config()`, `verify_state()`, `restore_config()`. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `drivers/base/sdk.py`, kiểm chứng đủ 13 phương thức và không có `generate_config()`
+- [x] `P03.02` Xây dựng Device Driver Registry và Device Capability Registry lưu Vendor, Model, Firmware Range, Supported Protocol, Supported/Unsupported Operations, Known Limitations và Verification Status. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `drivers/base/registry.py`, tích hợp vào `AppContainer.driver_registry` và `capability_registry`
+- [x] `P03.03` Xây dựng bộ Device Identification xác định vendor, model, OS và firmware theo từng mức độ tin cậy. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: `identify_vendor_from_output` phân loại Wave 1 và nhận diện banner Wave 2 cùng mức tin cậy
+- [x] `P03.04` Triển khai nhóm driver ưu tiên cho Cisco, MikroTik và Fortinet theo đúng model và capability thực tế. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `drivers/cisco/driver.py`, `drivers/mikrotik/driver.py`, `drivers/fortinet/driver.py` kèm parser và kiểm tra cú pháp chéo
+- [x] `P03.05` Thiết lập khung khai báo và mở rộng có kiểm chứng cho TP-Link, Juniper, Huawei, Ruijie và Aruba mà không tuyên bố hỗ trợ vượt quá phạm vi đã test. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: `CapabilityRegistry` giữ trạng thái `NOT_IMPLEMENTED` cho 5 hãng Wave 2 và ném `NotFoundError` khi chưa cài driver
+- [x] `P03.06` Chạy mock integration test cho hợp đồng driver, kiểm tra phân biệt unsupported capability và hoàn thiện `docs/DRIVER_SDK.md`. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `docs/DRIVER_SDK.md`, `tests/unit/test_phase3_drivers_and_registry.py`, full suite 30/30 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 75 file
 
-**Tiêu chí nghiệm thu Phase 3**: Đăng ký và truy xuất được driver theo capability, giữ đúng ranh giới sạch không chứa logic Blueprint của Configuration Engine, pass mock integration tests và có tài liệu SDK.
+**Tiêu chí nghiệm thu Phase 3**: Đăng ký và truy xuất được driver theo capability, giữ đúng ranh giới sạch không chứa logic Blueprint của Configuration Engine, pass mock integration tests và có tài liệu SDK. -> **ĐÃ ĐẠT**
 
 ### Phase 4 - Discovery & Adaptive Investigation
 - [ ] `P04.01` Thu thập và chuẩn hóa Device Facts gồm vendor, model, firmware/OS version, hostname, serial number khi đọc an toàn và management IP. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
@@ -273,7 +273,7 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | MODULE 01 | Network Project Manager | Layer 3 | Phase 1 | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn thiện CRUD, Archive, Export/Import, Backup/Restore và cách ly Project |
 | MODULE 02 | Requirement Parser | Layer 3 | Phase 5 | `NOT_IMPLEMENTED` | Đọc file đa định dạng, bắt mâu thuẫn và thông tin thiếu |
 | MODULE 03 | Device Discovery & Adaptive Investigation | Layer 3 & 4 | Phase 2, 4 | `NOT_IMPLEMENTED` | Multi-hop 3 trạng thái và vòng lặp giả thuyết theo bằng chứng |
-| MODULE 04 | Device Driver Registry | Layer 4 | Phase 3 | `NOT_IMPLEMENTED` | Hợp đồng driver sạch và Capability Registry |
+| MODULE 04 | Device Driver Registry | Layer 4 | Phase 3 | `OFFLINE_INTEGRATION_VERIFIED` | Hợp đồng 13 phương thức sạch và Capability Registry cho Wave 1 và khung Wave 2 |
 | MODULE 05 | Network Planner & Service Profiles | Layer 3 | Phase 6 | `NOT_IMPLEMENTED` | IPAM, VLAN, Routing, Policy, WAN/PPPoE, Camera/NVR |
 | MODULE 06 | Topology & Reconciliation Engine | Layer 3 | Phase 6 | `NOT_IMPLEMENTED` | Expected/Discovered/Verified Topology, Reconciliation, Port Mapping |
 | MODULE 07 | Workflow Engine & Skill Runner | Layer 3 | Phase 1, 8 | `OFFLINE_INTEGRATION_VERIFIED` | Đã chạy nền bền vững 8 trạng thái và khôi phục sau restart; Skill Runner và Dependency Graph mở rộng ở Phase 8 |
@@ -297,7 +297,7 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 6 | `docs/MODULES.md` | Đã đồng bộ | Hoàn thiện trong Phase 0 |
 | 7 | `docs/DATABASE_SCHEMA.md` | Đã đồng bộ | Hoàn thiện 31 bảng trong Phase 0 |
 | 8 | `docs/SECURITY.md` | Đã đồng bộ | Hoàn thiện mô hình vault, redaction, audit, L0-L3 trong Phase 0 |
-| 9 | `docs/DRIVER_SDK.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 3 |
+| 9 | `docs/DRIVER_SDK.md` | Đã đồng bộ | Hoàn thiện trong Phase 3 |
 | 10 | `docs/API.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 12 |
 | 11 | `docs/MCP_INTEGRATION.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 12 |
 | 12 | `docs/WINDOWS_INSTALLATION.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 14 |
@@ -312,15 +312,15 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 
 | Hãng | Ưu tiên | Model / Firmware | IMPLEMENTED | UNIT_VERIFIED | OFFLINE_INTEGRATION_VERIFIED | SIMULATOR_VERIFIED | PHYSICAL_DEVICE_VERIFIED | Ghi chú năng lực |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Cisco | Đợt 1 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | Thiết bị chuẩn cho Core, Distribution, Access và Router |
-| MikroTik | Đợt 1 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | RouterOS, tập trung WAN và PPPoE Client |
-| Fortinet | Đợt 1 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | FortiGate Firewall, security zone, policy và NAT |
+| Cisco | Đợt 1 | IOS / IOS-XE / NX-OS | `DONE` | `DONE` | `DONE` | `PENDING` | `PENDING` | Kiểm chứng mock parser, syntax chéo và approval gate qua SSH |
+| MikroTik | Đợt 1 | RouterOS 6.x / 7.x | `DONE` | `DONE` | `DONE` | `PENDING` | `PENDING` | Kiểm chứng mock parser `/system`, `/interface`, `/ip/neighbor` |
+| Fortinet | Đợt 1 | FortiOS 7.0 - 7.4 | `DONE` | `DONE` | `DONE` | `PENDING` | `PENDING` | Kiểm chứng mock `get system status/interface/lldp`, cân bằng block `config/edit` |
 | TP-Link | Đợt 2 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | Triển khai theo từng model và capability được kiểm chứng |
 | Juniper | Đợt 2 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | Triển khai theo cơ chế commit và routing thực tế |
 | Huawei | Đợt 2 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | Triển khai theo CLI VRP từng dòng thiết bị |
 | Ruijie | Đợt 2 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | Triển khai theo phân tầng và LLDP thực tế |
 | Aruba | Đợt 2 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | Triển khai cho Switch và Wireless theo model hỗ trợ |
-| Generic Driver SDK | Nền tảng | Hợp đồng sạch tách Config Engine | `PENDING` | `PENDING` | `PENDING` | `PENDING` | - | Chuẩn mở rộng cho các hãng khác |
+| Generic Driver SDK | Nền tảng | Hợp đồng sạch tách Config Engine | `DONE` | `DONE` | `DONE` | `PENDING` | - | Chuẩn 13 phương thức mở rộng cho các hãng khác |
 
 ---
 
@@ -360,9 +360,10 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 2026-12-06 | `INIT.02` | `-` | Chốt và đồng bộ 5 tài liệu nền: `README.md`, `docs/PROGRESS.md`, `docs/ARCHITECTURE.md`, `docs/SKILL_SPECIFICATION.md`, `docs/WORKFLOW_SPECIFICATION.md` tích hợp 7 nâng cấp kiến trúc và mốc `MILESTONE-SKILLS-E2E` | `65ad821` |
 | 2026-12-06 | `P00.01-P00.11` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 0: `pyproject.toml`, `.venv`, settings, exceptions, `SecretRedactor`, structured JSON logging, `CredentialVaultService`, policy L0-L3, 31 bảng SQLite + Alembic `77bca982e483`, `AuditLogService`, Skill Manifest schema + 2 YAML manifests, Application Service contracts, 5 tài liệu Phase 0; `pytest` 17/17 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 36 file | `5ccc072`, `0354e61`, `857b6f9`, `6bb8604` |
 | 2026-12-06 | `P01.01-P01.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Giai đoạn 1 và Phase 1 Vertical Slice: `ProjectService`, `WorkflowService` 8 trạng thái bền vững, `AppContainer`, FastAPI `/api/v1/*`, React + TypeScript + Vite Local Web App, khôi phục workflow sau restart; tích hợp lũy tiến `Phase 0 + Phase 1` đạt 20/20 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 48 file, `vite build` sạch | `3a33cb7`, `f5a2c11`, `c309e70` |
-| 2026-12-06 | `P02.01-P02.08` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 2 Device Connection Engine: Windows COM detection, Serial `pySerial`, SSH, NETCONF, RESTCONF, Vendor API, `ConnectionSessionManager` khóa độc quyền COM, `SecureTranscriptWriter` redaction và approval check DB; tích hợp lũy tiến `Phase 0 + 1 + 2` đạt 27/27 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 63 file | `-` |
+| 2026-12-06 | `P02.01-P02.08` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 2 Device Connection Engine: Windows COM detection, Serial `pySerial`, SSH, NETCONF, RESTCONF, Vendor API, `ConnectionSessionManager` khóa độc quyền COM, `SecureTranscriptWriter` redaction và approval check DB; tích hợp lũy tiến `Phase 0 + 1 + 2` đạt 27/27 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 63 file | `fd49c40` |
+| 2026-12-06 | `P03.01-P03.06` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 3 Device Driver Framework: `BaseDeviceDriver` 13 phương thức tách Config Engine, `DriverRegistry`, `CapabilityRegistry`, Wave 1 Cisco/MikroTik/Fortinet, khung Wave 2 `NOT_IMPLEMENTED`, tài liệu `docs/DRIVER_SDK.md`; tích hợp lũy tiến `Phase 0-3` đạt 30/30 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 75 file | `-` |
 
 ### Cảnh báo kỹ thuật và Blockers đang mở
 
 - **Môi trường phần cứng và đóng gói**: Chưa gắn thiết bị vật lý hoặc simulator GNS3/EVE-NG; `rustc` và `cargo` chưa cài trên máy phát triển nên Phase 1 đến Phase 13 ưu tiên chạy Local Web App với FastAPI + React/Vite.
-- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 3 - Device Driver Framework** gồm Generic Driver SDK 13 phương thức sạch tách khỏi Configuration Engine, Driver & Capability Registry, bộ Driver Wave 1 Cisco/MikroTik/Fortinet, khung Wave 2 và tài liệu `docs/DRIVER_SDK.md`.
+- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 4 - Discovery & Adaptive Investigation** gồm Multi-hop Discovery 3 trạng thái và 7 cơ chế kiểm soát, Adaptive Investigation Engine, lưu trữ inventory bền vững và màn hình Device Manager trên GUI.
