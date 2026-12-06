@@ -66,7 +66,7 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 | Phase 11 | Native AI Chat & Skill UI | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `37186d0` |
 | Phase 12 | MCP Server & External Integration | 8 / 8 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `dd017e7` |
 | Phase 13 | Learning & Knowledge Engine | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `ae50d12` |
-| Phase 14 | End-to-End Hardening & Packaging | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 14 Verified |
+| Phase 14 | End-to-End Hardening & Packaging | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `493c0a1` |
 
 ---
 
@@ -373,7 +373,7 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 2026-12-06 | `P11.01-P11.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 11 Native AI Chat & Skill UI: `ModelAdapterRegistry` đa provider, `ProjectContextManager` & `AiToolRegistry` khóa quyền, `DeterministicTaskRouter` (`llm_called=False`), `NativeChatService` bền vững trên SQLite khi provider offline, `NativeChatView` & `SkillsManagementView`; full suite 48/48 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 141 file, `vite build` sạch | `37186d0` |
 | 2026-12-06 | `P12.01-P12.08` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 12 MCP Server & External Integration: Layer 2 `NEAMCPServer` stdio 9 nhóm tool + `MCPSecurityGuard` (`-32003`), Layer 4 `MCPClientAdapter` fallback về Wave 1 driver, REST/WS Bearer auth + rate limit + `X-Correlation-Id` + pagination, Python SDK `NEAClient`, `docs/API.md` & `docs/MCP_INTEGRATION.md`; full suite 50/50 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 152 file, `vite build` sạch | `dd017e7` |
 | 2026-12-06 | `P13.01-P13.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 13 Learning & Knowledge Engine: `KnowledgeService` 4 trạng thái (`EXPERIMENTAL -> OBSERVED -> VERIFIED -> DEPRECATED`), `KnowledgeSanitizer`, phát hiện stale bảo toàn lịch sử, tích hợp `AdaptiveInvestigationEngine` + `ConfigurationEngineService` + `NEAMCPServer` + `/api/v1/knowledge*` + `KnowledgeView`; full suite 51/51 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 156 file, `vite build` sạch | `ae50d12` |
-| 2026-12-06 | `P14.01-P14.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 14 Hardening & Windows Portable Bundle: `_parse_checkpoint`, `apps/api/cli.py`, `scripts/*_windows.ps1`, 3 tài liệu vận hành (`16/16`), 11 kiểm tra Security Audit, 8 tình huống Recovery, hiệu năng 25 thiết bị và nghiệm thu đầu cuối `STAGE-A` đến `STAGE-J`; full suite 55/55 PASS (23.56s), `ruff` 0 lỗi, `mypy` 0 lỗi trên 158 file, `vite build` sạch, Alembic round-trip sạch | `PHASE14_SHA` |
+| 2026-12-06 | `P14.01-P14.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 14 Hardening & Windows Portable Bundle: `_parse_checkpoint`, `apps/api/cli.py`, `scripts/*_windows.ps1`, 3 tài liệu vận hành (`16/16`), 11 kiểm tra Security Audit, 8 tình huống Recovery, hiệu năng 25 thiết bị và nghiệm thu đầu cuối `STAGE-A` đến `STAGE-J`; full suite 55/55 PASS (23.56s), `ruff` 0 lỗi, `mypy` 0 lỗi trên 158 file, `vite build` sạch, Alembic round-trip sạch | `493c0a1` |
 
 ### Cảnh báo kỹ thuật và Blockers đang mở
 
