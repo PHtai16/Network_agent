@@ -10,6 +10,7 @@ import {
   DocumentationExportDTO,
   HealthStatus,
   HypothesisRecord,
+  KnowledgeItemDTO,
   LiveEventDTO,
   ManagedSessionInfo,
   ModelProviderConfigDTO,
@@ -32,6 +33,7 @@ import {
   WorkflowEvent,
 } from "./api/client";
 import { DocumentationView } from "./components/DocumentationView";
+import { KnowledgeView } from "./components/KnowledgeView";
 import { NativeChatView } from "./components/NativeChatView";
 import { SkillsManagementView } from "./components/SkillsManagementView";
 import { TopologyView } from "./components/TopologyView";
@@ -47,6 +49,7 @@ type WorkspaceTab =
   | "approvals"
   | "validation"
   | "documentation"
+  | "knowledge"
   | "skills"
   | "audit";
 
@@ -97,6 +100,7 @@ export function App() {
   const [projectContext, setProjectContext] = useState<ProjectContextSnapshotDTO | null>(null);
   const [skillRuns, setSkillRuns] = useState<SkillRunDTO[]>([]);
   const [selectedSkillDetail, setSelectedSkillDetail] = useState<SkillDetailDTO | null>(null);
+  const [knowledgeItems, setKnowledgeItems] = useState<KnowledgeItemDTO[]>([]);
   const [liveEvents, setLiveEvents] = useState<LiveEventDTO[]>([]);
   const [wsStatus, setWsStatus] = useState<"disconnected" | "connected">("disconnected");
   const [approvalReasons, setApprovalReasons] = useState<Record<string, string>>({});
@@ -160,6 +164,7 @@ export function App() {
         provs,
         ctx,
         sruns,
+        know,
       ] = await Promise.all([
         neaApi.listWorkflows(projectId),
         neaApi.listAudit(projectId),
@@ -183,6 +188,7 @@ export function App() {
         neaApi.listAiProviders(),
         neaApi.getProjectContext(projectId),
         neaApi.listSkillRuns(projectId),
+        neaApi.listKnowledge({ include_stale: true }),
       ]);
       setWorkflows(wfs);
       setAuditLogs(audits);
@@ -206,6 +212,7 @@ export function App() {
       setAiProviders(provs);
       setProjectContext(ctx);
       setSkillRuns(sruns);
+      setKnowledgeItems(know);
       setSelectedWorkflowId((prev) =>
         prev && wfs.some((w) => w.id === prev) ? prev : wfs[0]?.id ?? null
       );
@@ -570,6 +577,13 @@ export function App() {
                 onClick={() => setActiveTab("skills")}
               >
                 Skills Registry ({skills.length})
+              </button>
+              <button
+                type="button"
+                className={activeTab === "knowledge" ? "active" : ""}
+                onClick={() => setActiveTab("knowledge")}
+              >
+                Knowledge ({knowledgeItems.length})
               </button>
               <button
                 type="button"
@@ -1196,6 +1210,36 @@ export function App() {
                 onStartSkillRun={async (skillId, inputs) => {
                   await neaApi.startSkillRun(selectedProjectId, skillId, inputs);
                   await loadProjectData(selectedProjectId);
+                }}
+              />
+            )}
+
+            {activeTab === "knowledge" && (
+              <KnowledgeView
+                items={knowledgeItems}
+                onRefresh={async (filters) => {
+                  const fresh = await neaApi.listKnowledge(filters);
+                  setKnowledgeItems(fresh);
+                }}
+                onCreateCandidate={async (payload) => {
+                  await neaApi.createKnowledgeCandidate(payload);
+                  const fresh = await neaApi.listKnowledge({ include_stale: true });
+                  setKnowledgeItems(fresh);
+                }}
+                onAddEvidence={async (itemId, payload) => {
+                  await neaApi.addKnowledgeEvidence(itemId, payload);
+                  const fresh = await neaApi.listKnowledge({ include_stale: true });
+                  setKnowledgeItems(fresh);
+                }}
+                onPromote={async (itemId, payload) => {
+                  await neaApi.promoteKnowledge(itemId, payload);
+                  const fresh = await neaApi.listKnowledge({ include_stale: true });
+                  setKnowledgeItems(fresh);
+                }}
+                onDetectStale={async (payload) => {
+                  await neaApi.detectStaleKnowledge(payload);
+                  const fresh = await neaApi.listKnowledge({ include_stale: true });
+                  setKnowledgeItems(fresh);
                 }}
               />
             )}

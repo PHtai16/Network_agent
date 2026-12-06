@@ -53,6 +53,7 @@ class RenderedConfigDTO(BaseModel):
     syntax_errors: list[str] = Field(default_factory=list)
     risk_level: ConfigRiskLevel
     approval_tier_required: str
+    knowledge_hints: list[str] = Field(default_factory=list)
     created_at: datetime
 
 

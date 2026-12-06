@@ -7,7 +7,7 @@ import uuid
 from collections import deque
 from collections.abc import Callable
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -16,6 +16,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from core.exceptions import NotFoundError
 from database.models.entities import InvestigationHypothesisModel, ProjectModel
 from database.session import session_scope
+
+if TYPE_CHECKING:
+    from ai.knowledge.service import KnowledgeService
 
 
 class HypothesisStatus(StrEnum):
@@ -75,6 +78,7 @@ class InvestigationReport(BaseModel):
     unverified_hypotheses: list[HypothesisRecord] = Field(default_factory=list)
     eliminated_hypotheses: list[HypothesisRecord] = Field(default_factory=list)
     observations: list[InvestigationProbeResult] = Field(default_factory=list)
+    knowledge_hints: list[str] = Field(default_factory=list)
 
 
 ProbeRunner = Callable[[str, InvestigationRequest], InvestigationProbeResult]
@@ -143,9 +147,11 @@ class AdaptiveInvestigationEngine:
         session_factory: sessionmaker[Session],
         *,
         probe_graph: dict[str, _ProbeNodeSpec] | None = None,
+        knowledge_service: KnowledgeService | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._graph = probe_graph or _DEFAULT_PROBE_GRAPH
+        self._knowledge = knowledge_service
 
     def run_investigation(
         self,
@@ -251,6 +257,14 @@ class AdaptiveInvestigationEngine:
         ]
         eliminated = [h for h in persisted if h.status == HypothesisStatus.ELIMINATED]
 
+        hints: list[str] = []
+        if self._knowledge is not None:
+            verified_items = self._knowledge.retrieve_verified(
+                skill_id="incident-investigation",
+                limit=5,
+            )
+            hints = [f"[{item.vendor}/{item.model}] {item.content}" for item in verified_items]
+
         return InvestigationReport(
             project_id=request.project_id,
             symptom=request.symptom,
@@ -262,6 +276,7 @@ class AdaptiveInvestigationEngine:
             unverified_hypotheses=unverified,
             eliminated_hypotheses=eliminated,
             observations=observations,
+            knowledge_hints=hints,
         )
 
     def list_hypotheses(self, project_id: str) -> list[HypothesisRecord]:

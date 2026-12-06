@@ -183,3 +183,45 @@ class SkillDetailResponse(BaseModel):
     expected_outputs: list[str]
     supported_device_matrix: dict[str, list[str]]
     acceptance_tests: list[str]
+
+
+class CreateKnowledgeCandidateBody(BaseModel):
+    """HTTP payload submitting a sanitized learning candidate."""
+
+    skill_id: str | None = None
+    vendor: str | None = None
+    model: str | None = None
+    firmware: str | None = None
+    context: str = Field(min_length=1, max_length=2000)
+    content: str = Field(min_length=1, max_length=8000)
+    confidence: float = Field(default=0.5, ge=0.0, le=1.0)
+    actor: str = Field(default="operator", min_length=1, max_length=128)
+    strip_project_identifiers: bool = False
+
+
+class AddKnowledgeEvidenceBody(BaseModel):
+    """HTTP payload attaching regression or execution evidence to a KnowledgeItem."""
+
+    source_type: str = Field(min_length=1, max_length=64)
+    evidence_summary: str = Field(min_length=1, max_length=4000)
+    passed_regression: bool
+    actor: str = Field(default="operator", min_length=1, max_length=128)
+    strip_project_identifiers: bool = False
+
+
+class PromoteKnowledgeBody(BaseModel):
+    """HTTP payload requesting KnowledgeItem promotion or deprecation."""
+
+    target_status: str = Field(pattern="^(OBSERVED|VERIFIED|DEPRECATED)$")
+    reviewer: str = Field(min_length=1, max_length=128)
+    reason: str = Field(default="", max_length=1000)
+
+
+class DetectStaleKnowledgeBody(BaseModel):
+    """HTTP payload checking existing recipes against current firmware or skill versions."""
+
+    vendor: str | None = None
+    model: str | None = None
+    current_firmware: str | None = None
+    skill_id: str | None = None
+    active_skill_version: str | None = None

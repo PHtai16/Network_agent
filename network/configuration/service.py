@@ -8,6 +8,7 @@ import logging
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -37,6 +38,9 @@ from security.audit.audit_logger import AuditLogService
 from security.redaction.redactor import SecretRedactor
 from transports.session_manager.manager import ConnectionSessionManager
 
+if TYPE_CHECKING:
+    from ai.knowledge.service import KnowledgeService
+
 logger = logging.getLogger(__name__)
 
 
@@ -54,6 +58,7 @@ class ConfigurationEngineService:
         reconciliation_engine: ReconciliationEngine,
         redactor: SecretRedactor,
         audit_service: AuditLogService | None = None,
+        knowledge_service: KnowledgeService | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._backups_dir = backups_dir
@@ -63,6 +68,7 @@ class ConfigurationEngineService:
         self._reconciliation = reconciliation_engine
         self._redactor = redactor
         self._audit = audit_service
+        self._knowledge = knowledge_service
 
     def preflight_check(
         self,
@@ -143,6 +149,8 @@ class ConfigurationEngineService:
             assert device is not None
             hostname = device.hostname
             vendor = device.vendor.strip().lower()
+            model = device.model
+            os_version = device.os_version
 
         device_plan = next(
             (d for d in blueprint.devices if d.hostname.lower() == hostname.lower()),
@@ -180,6 +188,19 @@ class ConfigurationEngineService:
             blueprint.wan_pppoe or blueprint.routes or blueprint.policies or blueprint.nat_rules
         )
         risk_level = ConfigRiskLevel.HIGH if is_high_risk else ConfigRiskLevel.MEDIUM
+        hints: list[str] = []
+        if self._knowledge is not None:
+            verified = self._knowledge.retrieve_verified(
+                skill_id="network-deployment",
+                vendor=vendor,
+                model=model,
+                firmware=os_version,
+                limit=5,
+            )
+            hints = [
+                f"[{item.vendor}/{item.model}@{item.firmware}] {item.content}"
+                for item in verified
+            ]
 
         with session_scope(self._session_factory) as db:
             cfg_row = db.scalar(
@@ -246,6 +267,7 @@ class ConfigurationEngineService:
                 syntax_errors=syntax_res.errors,
                 risk_level=risk_level,
                 approval_tier_required=risk_level.value,
+                knowledge_hints=hints,
                 created_at=ver_row.created_at,
             )
 

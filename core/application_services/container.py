@@ -10,6 +10,7 @@ from alembic.config import Config
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from ai.knowledge import KnowledgeService
 from ai.model_adapter import ModelAdapterRegistry
 from ai.native_chat import DeterministicTaskRouter, NativeChatService
 from ai.tool_registry import AiToolRegistry, ProjectContextManager
@@ -101,7 +102,16 @@ class AppContainer:
             session_manager=self.session_manager,
             driver_registry=self.driver_registry,
         )
-        self.investigation_engine = AdaptiveInvestigationEngine(self.session_factory)
+        self.knowledge_service = KnowledgeService(
+            self.session_factory,
+            redactor=self.redactor,
+            audit_service=self.audit_service,
+            event_bus=self.event_bus,
+        )
+        self.investigation_engine = AdaptiveInvestigationEngine(
+            self.session_factory,
+            knowledge_service=self.knowledge_service,
+        )
         self.requirement_service = RequirementService(
             self.session_factory,
             project_files_dir=self.settings.runtime_dir / "project_files",
@@ -129,6 +139,7 @@ class AppContainer:
             reconciliation_engine=self.reconciliation_engine,
             redactor=self.redactor,
             audit_service=self.audit_service,
+            knowledge_service=self.knowledge_service,
         )
         self.approval_service = ApprovalService(
             self.session_factory,

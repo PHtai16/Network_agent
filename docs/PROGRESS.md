@@ -64,8 +64,8 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 | Phase 9 | Validation, Recovery & Skills E2E | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `3a91a43` |
 | Phase 10 | Documentation Engine | 6 / 6 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `070e18c` |
 | Phase 11 | Native AI Chat & Skill UI | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `37186d0` |
-| Phase 12 | MCP Server & External Integration | 8 / 8 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 12 Verified |
-| Phase 13 | Learning & Knowledge Engine | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 12 | MCP Server & External Integration | 8 / 8 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `dd017e7` |
+| Phase 13 | Learning & Knowledge Engine | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 13 Verified |
 | Phase 14 | End-to-End Hardening & Packaging | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 
 ---
@@ -229,15 +229,15 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 **Tiêu chí nghiệm thu Phase 12**: MCP Server hoạt động độc lập với GUI, phân biệt rạch ròi với MCP Client Adapter, REST API và MCP dùng chung Application Services và giữ nguyên Approval Engine khi gọi từ AI ngoài. -> **ĐÃ ĐẠT**
 
 ### Phase 13 - Learning & Knowledge Engine
-- [ ] `P13.01` Xây dựng Knowledge Store và Knowledge Evidence lưu trữ recipes, kiến thức theo hãng, giới hạn model/firmware, lỗi thường gặp, ca xử lý sự cố và human corrections. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P13.02` Gắn chỉ mục tri thức theo từng Skill gồm `incident-investigation`, `network-deployment`, vendor, model, firmware và loại tác vụ. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P13.03` Xây dựng bộ truy xuất tri thức có kiểm chứng phục vụ Adaptive Investigation và Configuration Preparation. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P13.04` Cài đặt quy trình thăng cấp tri thức có kiểm chứng qua 4 trạng thái `EXPERIMENTAL`, `OBSERVED`, `VERIFIED`, `DEPRECATED`, ngăn tự động biến lần triển khai lỗi thành tri thức chính thức. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P13.05` Cài đặt cơ chế phát hiện và đánh dấu stale khi tri thức không còn phù hợp với phiên bản firmware hoặc phiên bản Skill mới. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P13.06` Cài đặt bộ lọc ngăn dữ liệu nhạy cảm của Project riêng biệt đi vào Knowledge Base dùng chung. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P13.07` Xây dựng Learning & Knowledge Center trên GUI và chạy regression test cho luồng thăng cấp tri thức theo từng Skill. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [x] `P13.01` Xây dựng Knowledge Store và Knowledge Evidence lưu trữ recipes, kiến thức theo hãng, giới hạn model/firmware, lỗi thường gặp, ca xử lý sự cố và human corrections. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `ai/knowledge/service.py` (`KnowledgeService`) lưu bảng `knowledge_items` & `knowledge_evidence` kèm audit trail
+- [x] `P13.02` Gắn chỉ mục tri thức theo từng Skill gồm `incident-investigation`, `network-deployment`, vendor, model, firmware và loại tác vụ. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `KnowledgeService.list_items()` lọc theo `skill_id`, `vendor`, `model`, `firmware`, `status`, `is_stale`, từ khóa ngữ cảnh
+- [x] `P13.03` Xây dựng bộ truy xuất tri thức có kiểm chứng phục vụ Adaptive Investigation và Configuration Preparation. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `retrieve_verified()` chỉ trả `VERIFIED` không stale, gắn vào `AdaptiveInvestigationEngine` và `ConfigurationEngineService`
+- [x] `P13.04` Cài đặt quy trình thăng cấp tri thức có kiểm chứng qua 4 trạng thái `EXPERIMENTAL`, `OBSERVED`, `VERIFIED`, `DEPRECATED`, ngăn tự động biến lần triển khai lỗi thành tri thức chính thức. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `promote()` chặn triển khai lỗi, chặn nhảy thẳng `EXPERIMENTAL -> VERIFIED`, chặn chỉ 1 lần chạy và chặn AI tự duyệt
+- [x] `P13.05` Cài đặt cơ chế phát hiện và đánh dấu stale khi tri thức không còn phù hợp với phiên bản firmware hoặc phiên bản Skill mới. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `detect_stale()` đánh dấu `is_stale=True` khi lệch firmware/skill mà vẫn bảo toàn toàn bộ lịch sử & evidence
+- [x] `P13.06` Cài đặt bộ lọc ngăn dữ liệu nhạy cảm của Project riêng biệt đi vào Knowledge Base dùng chung. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `KnowledgeSanitizer` lọc secrets qua `SecretRedactor`, cắt credential/IP nội bộ và chặn rò rỉ trước khi lưu
+- [x] `P13.07` Xây dựng Learning & Knowledge Center trên GUI và chạy regression test cho luồng thăng cấp tri thức theo từng Skill. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `apps/desktop/src/components/KnowledgeView.tsx`, `/api/v1/knowledge*`, `tests/integration/test_phase13_learning_and_knowledge.py`, full suite 51/51 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 156 file, `vite build` sạch
 
-**Tiêu chí nghiệm thu Phase 13**: Lưu và truy xuất chính xác tri thức theo Skill, thiết bị và firmware, chỉ nâng cấp lên `VERIFIED` sau kiểm chứng hồi quy và phát hiện được tri thức lỗi thời.
+**Tiêu chí nghiệm thu Phase 13**: Lưu và truy xuất chính xác tri thức theo Skill, thiết bị và firmware, chỉ nâng cấp lên `VERIFIED` sau kiểm chứng hồi quy và phát hiện được tri thức lỗi thời. -> **ĐÃ ĐẠT**
 
 ### Phase 14 - End-to-End Hardening & Packaging
 - [ ] `P14.01` Chạy toàn bộ bộ kiểm thử hồi quy, lint, type checking và kiểm tra database migration trên toàn dự án. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
@@ -283,7 +283,7 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | MODULE 11 | Validation Engine | Layer 3 | Phase 9 | `OFFLINE_INTEGRATION_VERIFIED` | Kiểm thử 6 nhóm, 5 trạng thái và liên kết bằng chứng requirement |
 | MODULE 12 | Recovery & Rollback Manager | Layer 3 | Phase 9 | `OFFLINE_INTEGRATION_VERIFIED` | Snapshot, Rollback Eligibility Checker, Manual Recovery Guide và rollback có duyệt L2/L3 |
 | MODULE 13 | Documentation Engine | Layer 3 | Phase 10 | `OFFLINE_INTEGRATION_VERIFIED` | Xuất DOCX, XLSX, PDF, CSV, PNG/SVG, JSON kèm kiểm tra `ExportRedactionGuard` |
-| MODULE 14 | Learning & Knowledge Engine | Layer 3 & 5 | Phase 13 | `NOT_IMPLEMENTED` | Kho tri thức theo Skill/thiết bị và phát hiện lỗi thời |
+| MODULE 14 | Learning & Knowledge Engine | Layer 3 & 5 | Phase 13 | `OFFLINE_INTEGRATION_VERIFIED` | Kho tri thức 4 trạng thái có regression gate, `KnowledgeSanitizer` và phát hiện stale |
 
 ### Bảng theo dõi 16 Tài liệu bắt buộc
 
@@ -371,9 +371,10 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 2026-12-06 | `P09.01-P09.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 9 & `MILESTONE-SKILLS-E2E`: `ValidationEngineService` 6 nhóm/5 trạng thái, `RecoveryManager` & `RollbackEligibilityChecker` kèm Manual Recovery Guide, Alembic `b4e2a9c10f31` (33 bảng), GUI Validation Dashboard, và nghiệm thu E2E cả 2 Core Skills trên Cisco/MikroTik/Fortinet mock; tích hợp lũy tiến `Phase 0-9` đạt 45/45 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 120 file, `vite build` sạch | `3a91a43` |
 | 2026-12-06 | `P10.01-P10.06` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 10 Documentation Engine: `ReportGenerator` 14 hạng mục, `DocumentationService` và `ExportRedactionGuard` (cùng `SecretRedactor.contains_registered_secret`), xuất DOCX/PDF/XLSX/CSV/SVG/PNG/JSON sạch bí mật, API `/documentation/*` kèm khóa chống path traversal và GUI `DocumentationView`; full suite 46/46 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 130 file, `vite build` sạch | `070e18c` |
 | 2026-12-06 | `P11.01-P11.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 11 Native AI Chat & Skill UI: `ModelAdapterRegistry` đa provider, `ProjectContextManager` & `AiToolRegistry` khóa quyền, `DeterministicTaskRouter` (`llm_called=False`), `NativeChatService` bền vững trên SQLite khi provider offline, `NativeChatView` & `SkillsManagementView`; full suite 48/48 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 141 file, `vite build` sạch | `37186d0` |
-| 2026-12-06 | `P12.01-P12.08` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 12 MCP Server & External Integration: Layer 2 `NEAMCPServer` stdio 9 nhóm tool + `MCPSecurityGuard` (`-32003`), Layer 4 `MCPClientAdapter` fallback về Wave 1 driver, REST/WS Bearer auth + rate limit + `X-Correlation-Id` + pagination, Python SDK `NEAClient`, `docs/API.md` & `docs/MCP_INTEGRATION.md`; full suite 50/50 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 152 file, `vite build` sạch | `HEAD` |
+| 2026-12-06 | `P12.01-P12.08` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 12 MCP Server & External Integration: Layer 2 `NEAMCPServer` stdio 9 nhóm tool + `MCPSecurityGuard` (`-32003`), Layer 4 `MCPClientAdapter` fallback về Wave 1 driver, REST/WS Bearer auth + rate limit + `X-Correlation-Id` + pagination, Python SDK `NEAClient`, `docs/API.md` & `docs/MCP_INTEGRATION.md`; full suite 50/50 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 152 file, `vite build` sạch | `dd017e7` |
+| 2026-12-06 | `P13.01-P13.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 13 Learning & Knowledge Engine: `KnowledgeService` 4 trạng thái (`EXPERIMENTAL -> OBSERVED -> VERIFIED -> DEPRECATED`), `KnowledgeSanitizer`, phát hiện stale bảo toàn lịch sử, tích hợp `AdaptiveInvestigationEngine` + `ConfigurationEngineService` + `NEAMCPServer` + `/api/v1/knowledge*` + `KnowledgeView`; full suite 51/51 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 156 file, `vite build` sạch | `HEAD` |
 
 ### Cảnh báo kỹ thuật và Blockers đang mở
 
-- **Môi trường phần cứng và đóng gói**: Chưa gắn thiết bị vật lý hoặc simulator GNS3/EVE-NG; `rustc` và `cargo` chưa cài trên máy phát triển nên Phase 1 đến Phase 13 ưu tiên chạy Local Web App với FastAPI + React/Vite.
-- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 13 - Learning & Knowledge Engine** (Knowledge Store & Evidence, lọc tri thức nhạy cảm Project, thăng cấp 4 trạng thái `EXPERIMENTAL -> OBSERVED -> VERIFIED -> DEPRECATED` qua kiểm chứng hồi quy, phát hiện stale và Learning & Knowledge Center trên GUI).
+- **Môi trường phần cứng và đóng gói**: Chưa gắn thiết bị vật lý hoặc simulator GNS3/EVE-NG; `rustc`, `cargo`, `pyinstaller`, `makensis` và `iscc` chưa cài trên máy phát triển nên Phase 14 thực hiện đóng gói Windows Portable Python Runtime Bundle và hoàn thiện audit bảo mật, khôi phục, hiệu năng cùng Stage A-J.
+- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 14 - End-to-End Hardening & Packaging** (bảo vệ checkpoint lỗi, CLI & Windows Portable Bundle, Security Audit 11 nguy cơ, Recovery Audit 8 tình huống, hiệu năng 25 thiết bị, Stage A-J E2E và 3 tài liệu vận hành).

@@ -418,6 +418,32 @@ export interface SkillDetailDTO {
   acceptance_tests: string[];
 }
 
+export interface KnowledgeEvidenceDTO {
+  id: string;
+  knowledge_item_id: string;
+  source_type: string;
+  evidence_summary: string;
+  passed_regression: boolean;
+  recorded_at: string;
+}
+
+export interface KnowledgeItemDTO {
+  id: string;
+  skill_id: string;
+  vendor: string;
+  model: string;
+  firmware: string;
+  context: string;
+  content: string;
+  status: "EXPERIMENTAL" | "OBSERVED" | "VERIFIED" | "DEPRECATED";
+  confidence: number;
+  is_stale: boolean;
+  version: number;
+  created_at: string;
+  last_verified_at: string | null;
+  evidences: KnowledgeEvidenceDTO[];
+}
+
 export interface RecoveryRecordDTO {
   id: string;
   project_id: string;
@@ -684,6 +710,60 @@ export const neaApi = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  listKnowledge: (filters?: {
+    skill_id?: string;
+    vendor?: string;
+    status?: string;
+    include_stale?: boolean;
+  }) => {
+    const q = new URLSearchParams();
+    if (filters?.skill_id) q.set("skill_id", filters.skill_id);
+    if (filters?.vendor) q.set("vendor", filters.vendor);
+    if (filters?.status) q.set("status", filters.status);
+    if (filters?.include_stale !== undefined) {
+      q.set("include_stale", String(filters.include_stale));
+    }
+    const qs = q.toString();
+    return requestJson<KnowledgeItemDTO[]>(`/api/v1/knowledge${qs ? `?${qs}` : ""}`);
+  },
+  createKnowledgeCandidate: (payload: {
+    skill_id: string;
+    vendor: string;
+    model: string;
+    firmware: string;
+    context: string;
+    content: string;
+    strip_project_identifiers?: boolean;
+  }) =>
+    requestJson<KnowledgeItemDTO>("/api/v1/knowledge", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  addKnowledgeEvidence: (
+    itemId: string,
+    payload: { source_type: string; evidence_summary: string; passed_regression: boolean }
+  ) =>
+    requestJson<KnowledgeItemDTO>(`/api/v1/knowledge/${itemId}/evidence`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  promoteKnowledge: (
+    itemId: string,
+    payload: {
+      target_status: "OBSERVED" | "VERIFIED" | "DEPRECATED";
+      reviewer: string;
+      reason: string;
+    }
+  ) =>
+    requestJson<KnowledgeItemDTO>(`/api/v1/knowledge/${itemId}/promote`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  detectStaleKnowledge: (payload: { vendor?: string; current_firmware?: string }) =>
+    requestJson<{ scanned_count: number; marked_stale_ids: string[]; preserved_history: boolean }>(
+      "/api/v1/knowledge/detect-stale",
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
 };
 
 export function buildEventsWebSocketUrl(projectId: string): string {

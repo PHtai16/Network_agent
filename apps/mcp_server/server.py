@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import logging
 import sys
-import uuid
 from collections.abc import Callable
 from typing import IO, Any, BinaryIO
 
@@ -19,7 +18,7 @@ from core.application_services import CreateProjectRequest
 from core.application_services.container import AppContainer
 from core.approval.service import ApprovalLevel, CreateApprovalRequest
 from core.exceptions import NEAError, NotFoundError, ValidationError
-from database.models.entities import DeviceFactModel, KnowledgeItemModel
+from database.models.entities import DeviceFactModel
 from database.session import session_scope
 from documentation.service import DocumentationFormat
 from network.deployment.engine import DeploymentExecutionRequest
@@ -719,103 +718,28 @@ class NEAMCPServer:
         )
 
     def _handle_search_knowledge(self, args: dict[str, Any]) -> dict[str, Any]:
-        knowledge_svc = getattr(self._container, "knowledge_service", None)
-        if knowledge_svc is not None:
-            items = knowledge_svc.list_items(
-                skill_id=args["skill_id"],
-                vendor=args["vendor"],
-                model=args["model"],
-                firmware=args["firmware"],
-                status=args["status"],
-                include_stale=args["include_stale"],
-            )
-            return {"items": [item.model_dump(mode="json") for item in items]}
-
-        with session_scope(self._container.session_factory) as db:
-            stmt = select(KnowledgeItemModel)
-            if args["skill_id"]:
-                stmt = stmt.where(KnowledgeItemModel.skill_id == args["skill_id"])
-            if args["vendor"]:
-                stmt = stmt.where(KnowledgeItemModel.vendor == args["vendor"])
-            if args["model"]:
-                stmt = stmt.where(KnowledgeItemModel.model == args["model"])
-            if args["firmware"]:
-                stmt = stmt.where(KnowledgeItemModel.firmware == args["firmware"])
-            if args["status"]:
-                stmt = stmt.where(KnowledgeItemModel.status == args["status"])
-            if not args["include_stale"]:
-                stmt = stmt.where(KnowledgeItemModel.is_stale.is_(False))
-            rows = db.scalars(stmt.order_by(KnowledgeItemModel.created_at.desc())).all()
-            return {
-                "items": [
-                    {
-                        "id": row.id,
-                        "skill_id": row.skill_id,
-                        "vendor": row.vendor,
-                        "model": row.model,
-                        "firmware": row.firmware,
-                        "context": row.context,
-                        "content": row.content,
-                        "status": row.status,
-                        "confidence": row.confidence,
-                        "is_stale": row.is_stale,
-                        "version": row.version,
-                    }
-                    for row in rows
-                ]
-            }
+        items = self._container.knowledge_service.list_items(
+            skill_id=args["skill_id"],
+            vendor=args["vendor"],
+            model=args["model"],
+            firmware=args["firmware"],
+            status=args["status"],
+            include_stale=args["include_stale"],
+        )
+        return {"items": [item.model_dump(mode="json") for item in items]}
 
     def _handle_submit_learning_candidate(self, args: dict[str, Any]) -> dict[str, Any]:
-        knowledge_svc = getattr(self._container, "knowledge_service", None)
-        if knowledge_svc is not None:
-            created = knowledge_svc.create_candidate(
-                skill_id=args["skill_id"],
-                vendor=args["vendor"],
-                model=args["model"],
-                firmware=args["firmware"],
-                context=args["context"],
-                content=args["content"],
-                confidence=args["confidence"],
-                actor="mcp_client",
-            )
-            return dict(created.model_dump(mode="json"))
-
-        safe_context = self._container.redactor.redact_text(args["context"])
-        safe_content = self._container.redactor.redact_text(args["content"])
-        skill_id = str(args.get("skill_id") or "generic")
-        vendor = str(args.get("vendor") or "generic")
-        model = str(args.get("model") or "generic")
-        firmware = str(args.get("firmware") or "any")
-        item_id = str(uuid.uuid4())
-        with session_scope(self._container.session_factory) as db:
-            row = KnowledgeItemModel(
-                id=item_id,
-                skill_id=skill_id,
-                vendor=vendor,
-                model=model,
-                firmware=firmware,
-                context=safe_context,
-                content=safe_content,
-                status="EXPERIMENTAL",
-                confidence=args["confidence"],
-                is_stale=False,
-                version=1,
-            )
-            db.add(row)
-            db.flush()
-            return {
-                "id": row.id,
-                "skill_id": row.skill_id,
-                "vendor": row.vendor,
-                "model": row.model,
-                "firmware": row.firmware,
-                "context": row.context,
-                "content": row.content,
-                "status": row.status,
-                "confidence": row.confidence,
-                "is_stale": row.is_stale,
-                "version": row.version,
-            }
+        created = self._container.knowledge_service.create_candidate(
+            skill_id=str(args.get("skill_id") or "generic"),
+            vendor=str(args.get("vendor") or "generic"),
+            model=str(args.get("model") or "generic"),
+            firmware=str(args.get("firmware") or "any"),
+            context=args["context"],
+            content=args["content"],
+            confidence=args["confidence"],
+            actor="mcp_client",
+        )
+        return dict(created.model_dump(mode="json"))
 
 
 def main(argv: list[str] | None = None) -> int:

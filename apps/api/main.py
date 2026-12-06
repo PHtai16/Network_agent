@@ -19,6 +19,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from ai.knowledge import (
+    KnowledgeItemDTO,
+    KnowledgeStatus,
+    StaleDetectionResult,
+)
 from ai.model_adapter import (
     ModelProviderConfig,
     ModelProviderType,
@@ -26,16 +31,20 @@ from ai.model_adapter import (
 from ai.native_chat import ChatMessageDTO, ChatTurnResponse
 from ai.tool_registry import ProjectContextSnapshot
 from apps.api.schemas import (
+    AddKnowledgeEvidenceBody,
     AdvanceSkillStageBody,
     ApprovalDecisionBody,
     AuditRecordResponse,
     ChatMessageCreateBody,
+    CreateKnowledgeCandidateBody,
     CreateWorkflowRequest,
+    DetectStaleKnowledgeBody,
     DeviceRegistrationBody,
     ExportDocumentationBody,
     HealthResponse,
     ImportProjectRequest,
     ImportRequirementBody,
+    PromoteKnowledgeBody,
     RegisterModelProviderBody,
     ResolveDriftBody,
     SkillDetailResponse,
@@ -910,6 +919,111 @@ def create_app(
             content=payload.content,
             provider_id=payload.provider_id,
             actor=payload.actor,
+        )
+
+    @app.get("/api/v1/knowledge", response_model=list[KnowledgeItemDTO])
+    def list_knowledge_items(
+        skill_id: str | None = None,
+        vendor: str | None = None,
+        model: str | None = None,
+        firmware: str | None = None,
+        status: str | None = None,
+        include_stale: bool = False,
+        query: str | None = None,
+    ) -> list[KnowledgeItemDTO]:
+        return resolved_container.knowledge_service.list_items(
+            skill_id=skill_id,
+            vendor=vendor,
+            model=model,
+            firmware=firmware,
+            status=status,
+            include_stale=include_stale,
+            query=query,
+        )
+
+    @app.post(
+        "/api/v1/knowledge",
+        response_model=KnowledgeItemDTO,
+        status_code=201,
+    )
+    def create_knowledge_candidate(
+        payload: CreateKnowledgeCandidateBody,
+    ) -> KnowledgeItemDTO:
+        return resolved_container.knowledge_service.create_candidate(
+            skill_id=payload.skill_id,
+            vendor=payload.vendor,
+            model=payload.model,
+            firmware=payload.firmware,
+            context=payload.context,
+            content=payload.content,
+            confidence=payload.confidence,
+            actor=payload.actor,
+            strip_project_identifiers=payload.strip_project_identifiers,
+        )
+
+    @app.get("/api/v1/knowledge/retrieve", response_model=list[KnowledgeItemDTO])
+    def retrieve_verified_knowledge(
+        skill_id: str | None = None,
+        vendor: str | None = None,
+        model: str | None = None,
+        firmware: str | None = None,
+        limit: int = Query(default=10, ge=1, le=100),
+    ) -> list[KnowledgeItemDTO]:
+        return resolved_container.knowledge_service.retrieve_verified(
+            skill_id=skill_id,
+            vendor=vendor,
+            model=model,
+            firmware=firmware,
+            limit=limit,
+        )
+
+    @app.post("/api/v1/knowledge/detect-stale", response_model=StaleDetectionResult)
+    def detect_stale_knowledge(
+        payload: DetectStaleKnowledgeBody,
+    ) -> StaleDetectionResult:
+        return resolved_container.knowledge_service.detect_stale(
+            vendor=payload.vendor,
+            model=payload.model,
+            current_firmware=payload.current_firmware,
+            skill_id=payload.skill_id,
+            active_skill_version=payload.active_skill_version,
+        )
+
+    @app.get("/api/v1/knowledge/{item_id}", response_model=KnowledgeItemDTO)
+    def get_knowledge_item(item_id: str) -> KnowledgeItemDTO:
+        return resolved_container.knowledge_service.get_item(item_id)
+
+    @app.post(
+        "/api/v1/knowledge/{item_id}/evidence",
+        response_model=KnowledgeItemDTO,
+        status_code=201,
+    )
+    def add_knowledge_evidence(
+        item_id: str,
+        payload: AddKnowledgeEvidenceBody,
+    ) -> KnowledgeItemDTO:
+        return resolved_container.knowledge_service.add_evidence(
+            item_id=item_id,
+            source_type=payload.source_type,
+            evidence_summary=payload.evidence_summary,
+            passed_regression=payload.passed_regression,
+            actor=payload.actor,
+            strip_project_identifiers=payload.strip_project_identifiers,
+        )
+
+    @app.post(
+        "/api/v1/knowledge/{item_id}/promote",
+        response_model=KnowledgeItemDTO,
+    )
+    def promote_knowledge_item(
+        item_id: str,
+        payload: PromoteKnowledgeBody,
+    ) -> KnowledgeItemDTO:
+        return resolved_container.knowledge_service.promote(
+            item_id=item_id,
+            target_status=KnowledgeStatus(payload.target_status),
+            reviewer=payload.reviewer,
+            reason=payload.reason,
         )
 
     @app.websocket("/api/v1/ws/events")
