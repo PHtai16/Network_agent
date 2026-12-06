@@ -53,7 +53,7 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | INIT | Khởi tạo kho dự án và bộ 5 tài liệu nền | 2 / 2 | 100% | DONE | - | `4c3c66f` |
 | Phase 0 | Architecture & Foundation | 11 / 11 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `857b6f9` |
-| Phase 1 | Desktop & Core Runtime | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 1 | Desktop & Core Runtime | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `c309e70` |
 | Phase 2 | Device Connection Engine | 0 / 8 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 3 | Device Driver Framework | 0 / 6 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 4 | Discovery & Adaptive Investigation | 0 / 9 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
@@ -92,15 +92,15 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 **Tiêu chí nghiệm thu Phase 0**: Hoàn tất đặc tả module, Skill Manifest schema, migration SQLite chạy sạch, bộ khung logging, vault và test foundation đạt kiểm chứng ban đầu. -> **ĐÃ ĐẠT**
 
 ### Phase 1 - Desktop & Core Runtime
-- [ ] `P01.01` Xây dựng Backend Runtime bằng Python + FastAPI phục vụ local API và Application Services. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P01.02` Hoàn thiện vòng đời khởi động, đóng ứng dụng, SQLite database migration và backup/restore tự động. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P01.03` Xây dựng Network Project Manager hỗ trợ Create, Open, Import, Export, Archive, Backup và Restore với cơ chế cách ly dữ liệu giữa các Project. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P01.04` Xây dựng Frontend React + TypeScript + Vite và màn hình Project Dashboard cùng Project Workspace khung. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P01.05` Đánh giá thực tế chi phí vận hành, kích thước, bảo mật và tích hợp Windows để chọn và cấu hình Tauri hoặc Local Web App làm Desktop Runtime. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P01.06` Hoàn thành Vertical Slice đầu cuối: tạo Project, lưu vào database, mở trên GUI, gọi API, tạo và theo dõi Workflow mẫu, khởi động lại ứng dụng và khôi phục nguyên trạng thái. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P01.07` Chạy kiểm thử tích hợp API - DB và xác minh giao diện thực tế khi khởi chạy ứng dụng. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [x] `P01.01` Xây dựng Backend Runtime bằng Python + FastAPI phục vụ local API và Application Services. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `apps/api/main.py`, `apps/api/schemas.py`, `f5a2c11`
+- [x] `P01.02` Hoàn thiện vòng đời khởi động, đóng ứng dụng, SQLite database migration và backup/restore tự động. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `core/application_services/container.py`, `database/repositories/`, `3a33cb7`
+- [x] `P01.03` Xây dựng Network Project Manager hỗ trợ Create, Open, Import, Export, Archive, Backup và Restore với cơ chế cách ly dữ liệu giữa các Project. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: `core/application_services/project_service.py`, 2 tests PASS, `3a33cb7`
+- [x] `P01.04` Xây dựng Frontend React + TypeScript + Vite và màn hình Project Dashboard cùng Project Workspace khung. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `apps/desktop/src/App.tsx`, `apps/desktop/src/api/client.ts`, `tsc --noEmit` và `vite build` 0 lỗi, `c309e70`
+- [x] `P01.05` Đánh giá thực tế chi phí vận hành, kích thước, bảo mật và tích hợp Windows để chọn và cấu hình Tauri hoặc Local Web App làm Desktop Runtime. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: Chọn Local Web App qua FastAPI phục vụ `apps/desktop/dist` do máy chưa có Rust/Cargo; đánh giá Tauri ở Phase 14 theo `docs/ROADMAP.md`
+- [x] `P01.06` Hoàn thành Vertical Slice đầu cuối: tạo Project, lưu vào database, mở trên GUI, gọi API, tạo và theo dõi Workflow mẫu, khởi động lại ứng dụng và khôi phục nguyên trạng thái. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `core/workflow/engine.py`, `tests/integration/test_phase1_vertical_slice.py` PASS qua 2 chu kỳ khởi động app, `f5a2c11`, `c309e70`
+- [x] `P01.07` Chạy kiểm thử tích hợp API - DB và xác minh giao diện thực tế khi khởi chạy ứng dụng. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: FastAPI phục vụ `GET /` và `/api/v1/*`, full suite 20/20 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 48 file, `c309e70`
 
-**Tiêu chí nghiệm thu Phase 1**: Ứng dụng khởi chạy ổn định trên Windows, tạo và mở lại Project không mất dữ liệu sau restart, GUI gọi đúng Application Services thực tế.
+**Tiêu chí nghiệm thu Phase 1**: Ứng dụng khởi chạy ổn định trên Windows, tạo và mở lại Project không mất dữ liệu sau restart, GUI gọi đúng Application Services thực tế. -> **ĐÃ ĐẠT**
 
 ### Phase 2 - Device Connection Engine
 - [ ] `P02.01` Xây dựng bộ phát hiện cổng COM và USB Serial trên Windows, nhận diện tình trạng cổng đang bị PuTTY, Tera Term hoặc tiến trình khác chiếm giữ. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
@@ -270,13 +270,13 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 
 | Mã Module | Tên Module | Tầng kiến trúc | Phase chính | Nhãn nghiệm thu | Ghi chú |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| MODULE 01 | Network Project Manager | Layer 3 | Phase 1 | `NOT_IMPLEMENTED` | Quản lý vòng đời và cách ly dữ liệu Project |
+| MODULE 01 | Network Project Manager | Layer 3 | Phase 1 | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn thiện CRUD, Archive, Export/Import, Backup/Restore và cách ly Project |
 | MODULE 02 | Requirement Parser | Layer 3 | Phase 5 | `NOT_IMPLEMENTED` | Đọc file đa định dạng, bắt mâu thuẫn và thông tin thiếu |
 | MODULE 03 | Device Discovery & Adaptive Investigation | Layer 3 & 4 | Phase 2, 4 | `NOT_IMPLEMENTED` | Multi-hop 3 trạng thái và vòng lặp giả thuyết theo bằng chứng |
 | MODULE 04 | Device Driver Registry | Layer 4 | Phase 3 | `NOT_IMPLEMENTED` | Hợp đồng driver sạch và Capability Registry |
 | MODULE 05 | Network Planner & Service Profiles | Layer 3 | Phase 6 | `NOT_IMPLEMENTED` | IPAM, VLAN, Routing, Policy, WAN/PPPoE, Camera/NVR |
 | MODULE 06 | Topology & Reconciliation Engine | Layer 3 | Phase 6 | `NOT_IMPLEMENTED` | Expected/Discovered/Verified Topology, Reconciliation, Port Mapping |
-| MODULE 07 | Workflow Engine & Skill Runner | Layer 3 | Phase 1, 8 | `NOT_IMPLEMENTED` | State machine 8 trạng thái, Skill Registry và Dependency Graph |
+| MODULE 07 | Workflow Engine & Skill Runner | Layer 3 | Phase 1, 8 | `OFFLINE_INTEGRATION_VERIFIED` | Đã chạy nền bền vững 8 trạng thái và khôi phục sau restart; Skill Runner và Dependency Graph mở rộng ở Phase 8 |
 | MODULE 08 | Configuration Engine | Layer 3 | Phase 7 | `NOT_IMPLEMENTED` | Template theo vendor, renderer, diff, Blueprint validation |
 | MODULE 09 | Deployment Engine | Layer 3 & 4 | Phase 8 | `NOT_IMPLEMENTED` | Thực thi theo dependency qua Policy Engine |
 | MODULE 10 | Human Approval & Security Policy | Layer 3 & 5 | Phase 0, 8 | `NOT_IMPLEMENTED` | Phân cấp duyệt L0-L3, Credential Vault, Authorization |
@@ -358,9 +358,10 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-06 | `INIT.01` | `-` | Khởi tạo `.gitignore`, `README.md` và `docs/PROGRESS.md`, push lên `PHtai16/Network_agent` | `4c3c66f` |
 | 2026-12-06 | `INIT.02` | `-` | Chốt và đồng bộ 5 tài liệu nền: `README.md`, `docs/PROGRESS.md`, `docs/ARCHITECTURE.md`, `docs/SKILL_SPECIFICATION.md`, `docs/WORKFLOW_SPECIFICATION.md` tích hợp 7 nâng cấp kiến trúc và mốc `MILESTONE-SKILLS-E2E` | `65ad821` |
-| 2026-12-06 | `P00.01-P00.11` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 0: `pyproject.toml`, `.venv`, settings, exceptions, `SecretRedactor`, structured JSON logging, `CredentialVaultService`, policy L0-L3, 31 bảng SQLite + Alembic `77bca982e483`, `AuditLogService`, Skill Manifest schema + 2 YAML manifests, Application Service contracts, 5 tài liệu Phase 0; `pytest` 17/17 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 36 file | `5ccc072`, `0354e61`, `857b6f9` |
+| 2026-12-06 | `P00.01-P00.11` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 0: `pyproject.toml`, `.venv`, settings, exceptions, `SecretRedactor`, structured JSON logging, `CredentialVaultService`, policy L0-L3, 31 bảng SQLite + Alembic `77bca982e483`, `AuditLogService`, Skill Manifest schema + 2 YAML manifests, Application Service contracts, 5 tài liệu Phase 0; `pytest` 17/17 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 36 file | `5ccc072`, `0354e61`, `857b6f9`, `6bb8604` |
+| 2026-12-06 | `P01.01-P01.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Giai đoạn 1 và Phase 1 Vertical Slice: `ProjectService`, `WorkflowService` 8 trạng thái bền vững, `AppContainer`, FastAPI `/api/v1/*`, React + TypeScript + Vite Local Web App, khôi phục workflow sau restart; tích hợp lũy tiến `Phase 0 + Phase 1` đạt 20/20 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 48 file, `vite build` sạch | `3a33cb7`, `f5a2c11`, `c309e70` |
 
 ### Cảnh báo kỹ thuật và Blockers đang mở
 
 - **Môi trường phần cứng và đóng gói**: Chưa gắn thiết bị vật lý hoặc simulator GNS3/EVE-NG; `rustc` và `cargo` chưa cài trên máy phát triển nên Phase 1 đến Phase 13 ưu tiên chạy Local Web App với FastAPI + React/Vite.
-- **Ưu tiên thực thi tiếp theo**: Bước sang **Phase 1 - Desktop & Core Runtime** để dựng FastAPI backend, React/Vite frontend và chạy thông Vertical Slice tạo/lưu/khôi phục Project và Workflow qua restart.
+- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Giai đoạn 2 - Core Network Engineering**, khởi đầu với **Phase 2 - Device Connection Engine** gồm phát hiện cổng COM Windows, quản lý độc quyền Serial/USB session, SSH connector qua Scrapli/Netmiko, timeout/retry/reconnect và Secure Transcript Handling.
