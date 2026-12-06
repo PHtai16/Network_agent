@@ -14,17 +14,26 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from ai.model_adapter import (
+    ModelProviderConfig,
+    ModelProviderType,
+)
+from ai.native_chat import ChatMessageDTO, ChatTurnResponse
+from ai.tool_registry import ProjectContextSnapshot
 from apps.api.schemas import (
     AdvanceSkillStageBody,
     ApprovalDecisionBody,
     AuditRecordResponse,
+    ChatMessageCreateBody,
     CreateWorkflowRequest,
     DeviceRegistrationBody,
     ExportDocumentationBody,
     HealthResponse,
     ImportProjectRequest,
     ImportRequirementBody,
+    RegisterModelProviderBody,
     ResolveDriftBody,
+    SkillDetailResponse,
     SkillSummaryResponse,
     StartSkillRunBody,
     TopologyNodePositionBody,
@@ -254,6 +263,30 @@ def create_app(
             )
             for skill in resolved_container.skill_registry.list_all()
         ]
+
+    @app.get("/api/v1/skills/{skill_id}", response_model=SkillDetailResponse)
+    def get_skill_detail(skill_id: str) -> SkillDetailResponse:
+        skill = resolved_container.skill_registry.get(skill_id)
+        stages = list(resolved_container.skill_runner.get_stages_for_skill(skill.id))
+        return SkillDetailResponse(
+            id=skill.id,
+            version=skill.version,
+            name=skill.name,
+            display_name=skill.display_name,
+            category=skill.category,
+            required_inputs=skill.required_inputs,
+            optional_inputs=skill.optional_inputs,
+            preconditions=skill.preconditions,
+            capabilities=skill.capabilities,
+            allowed_tools=skill.allowed_tools,
+            permission_level=skill.permission_level.model_dump(mode="json"),
+            workflow_definition=skill.workflow_definition,
+            stages=stages,
+            approval_gates=[g.model_dump(mode="json") for g in skill.approval_gates],
+            expected_outputs=skill.expected_outputs,
+            supported_device_matrix=skill.supported_device_matrix.model_dump(mode="json"),
+            acceptance_tests=skill.acceptance_tests,
+        )
 
     @app.get("/api/v1/projects/{project_id}/audit", response_model=list[AuditRecordResponse])
     def list_project_audit(project_id: str, limit: int = 100) -> list[AuditRecordResponse]:
@@ -700,6 +733,61 @@ def create_app(
             project_id=project_id, export_id=export_id
         )
         return FileResponse(path=file_path, filename=file_path.name)
+
+    @app.get("/api/v1/ai/providers", response_model=list[ModelProviderConfig])
+    def list_ai_providers() -> list[ModelProviderConfig]:
+        return resolved_container.model_adapter_registry.list_providers()
+
+    @app.post(
+        "/api/v1/ai/providers",
+        response_model=ModelProviderConfig,
+        status_code=201,
+    )
+    def register_ai_provider(payload: RegisterModelProviderBody) -> ModelProviderConfig:
+        cfg = ModelProviderConfig(
+            id=payload.id,
+            name=payload.name,
+            provider_type=ModelProviderType(payload.provider_type),
+            base_url=payload.base_url,
+            model_name=payload.model_name,
+            api_key_vault_key=payload.api_key_vault_key,
+            timeout_seconds=payload.timeout_seconds,
+            max_retries=payload.max_retries,
+            enabled=payload.enabled,
+        )
+        return resolved_container.model_adapter_registry.register_provider(
+            cfg, set_default=payload.set_default
+        )
+
+    @app.get(
+        "/api/v1/projects/{project_id}/context",
+        response_model=ProjectContextSnapshot,
+    )
+    def get_project_ai_context(project_id: str) -> ProjectContextSnapshot:
+        return resolved_container.project_context_manager.build_context(project_id)
+
+    @app.get(
+        "/api/v1/projects/{project_id}/chat/messages",
+        response_model=list[ChatMessageDTO],
+    )
+    def list_project_chat_messages(project_id: str) -> list[ChatMessageDTO]:
+        return resolved_container.native_chat_service.list_messages(project_id)
+
+    @app.post(
+        "/api/v1/projects/{project_id}/chat/messages",
+        response_model=ChatTurnResponse,
+        status_code=201,
+    )
+    def send_project_chat_message(
+        project_id: str,
+        payload: ChatMessageCreateBody,
+    ) -> ChatTurnResponse:
+        return resolved_container.native_chat_service.send_message(
+            project_id=project_id,
+            content=payload.content,
+            provider_id=payload.provider_id,
+            actor=payload.actor,
+        )
 
     @app.websocket("/api/v1/ws/events")
     async def stream_live_events(

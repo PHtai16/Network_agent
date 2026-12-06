@@ -350,6 +350,74 @@ export interface DocumentationExportDTO {
   created_at: string;
 }
 
+export interface ModelProviderConfigDTO {
+  id: string;
+  name: string;
+  provider_type: string;
+  base_url: string;
+  model_name: string;
+  api_key_vault_key: string | null;
+  timeout_seconds: number;
+  max_retries: number;
+  enabled: boolean;
+}
+
+export interface ProjectContextSnapshotDTO {
+  project_id: string;
+  project_name: string;
+  environment: string;
+  device_count: number;
+  devices: Array<Record<string, unknown>>;
+  requirement_count: number;
+  unconfirmed_requirements: number;
+  topology_node_count: number;
+  topology_edge_count: number;
+  open_drift_count: number;
+  configuration_count: number;
+  workflow_count: number;
+  pending_approval_count: number;
+  validation_run_count: number;
+  documentation_export_count: number;
+  generated_at: string;
+}
+
+export interface ChatMessageDTO {
+  id: string;
+  project_id: string;
+  role: string;
+  content: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ChatTurnResponseDTO {
+  user_message: ChatMessageDTO;
+  assistant_message: ChatMessageDTO;
+  llm_called: boolean;
+  route_kind: string;
+  provider_status: string;
+}
+
+export interface SkillDetailDTO {
+  id: string;
+  version: string;
+  name: string;
+  display_name: string;
+  category: string;
+  required_inputs: string[];
+  optional_inputs: string[];
+  preconditions: string[];
+  capabilities: string[];
+  allowed_tools: string[];
+  permission_level: Record<string, unknown>;
+  workflow_definition: string;
+  stages: string[];
+  approval_gates: Array<Record<string, unknown>>;
+  expected_outputs: string[];
+  supported_device_matrix: Record<string, string[]>;
+  acceptance_tests: string[];
+}
+
 export interface RecoveryRecordDTO {
   id: string;
   project_id: string;
@@ -454,6 +522,12 @@ export const neaApi = {
   listWorkflowEvents: (workflowId: string) =>
     requestJson<WorkflowEvent[]>(`/api/v1/workflows/${workflowId}/events`),
   listSkills: () => requestJson<SkillSummary[]>("/api/v1/skills"),
+  getSkillDetail: (skillId: string) => requestJson<SkillDetailDTO>(`/api/v1/skills/${skillId}`),
+  startSkillRun: (projectId: string, skillId: string, inputs: Record<string, unknown>) =>
+    requestJson<SkillRunDTO>(`/api/v1/projects/${projectId}/skills/${skillId}/runs`, {
+      method: "POST",
+      body: JSON.stringify({ inputs }),
+    }),
   listAudit: (projectId: string) =>
     requestJson<AuditRecord[]>(`/api/v1/projects/${projectId}/audit`),
   listSerialPorts: () => requestJson<SerialPortInfo[]>("/api/v1/discovery/serial-ports"),
@@ -596,6 +670,19 @@ export const neaApi = {
     requestJson<DocumentationExportDTO>(`/api/v1/projects/${projectId}/documentation/export`, {
       method: "POST",
       body: JSON.stringify({ format }),
+    }),
+  listAiProviders: () => requestJson<ModelProviderConfigDTO[]>("/api/v1/ai/providers"),
+  getProjectContext: (projectId: string) =>
+    requestJson<ProjectContextSnapshotDTO>(`/api/v1/projects/${projectId}/context`),
+  listChatMessages: (projectId: string) =>
+    requestJson<ChatMessageDTO[]>(`/api/v1/projects/${projectId}/chat/messages`),
+  sendChatMessage: (
+    projectId: string,
+    payload: { content: string; provider_id?: string; actor?: string }
+  ) =>
+    requestJson<ChatTurnResponseDTO>(`/api/v1/projects/${projectId}/chat/messages`, {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
 };
 

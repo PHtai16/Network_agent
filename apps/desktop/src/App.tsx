@@ -3,6 +3,7 @@ import {
   ApprovalRecordDTO,
   AuditRecord,
   buildEventsWebSocketUrl,
+  ChatMessageDTO,
   ConfigBackupDTO,
   DeploymentResultDTO,
   DeviceDTO,
@@ -11,8 +12,10 @@ import {
   HypothesisRecord,
   LiveEventDTO,
   ManagedSessionInfo,
+  ModelProviderConfigDTO,
   neaApi,
   NetworkDocumentationReportDTO,
+  ProjectContextSnapshotDTO,
   ProjectSummary,
   ReconciliationReport,
   RecoveryRecordDTO,
@@ -20,6 +23,8 @@ import {
   RequirementAnalysis,
   RequirementItem,
   SerialPortInfo,
+  SkillDetailDTO,
+  SkillRunDTO,
   SkillSummary,
   TopologyGraphView,
   ValidationRunDTO,
@@ -27,11 +32,14 @@ import {
   WorkflowEvent,
 } from "./api/client";
 import { DocumentationView } from "./components/DocumentationView";
+import { NativeChatView } from "./components/NativeChatView";
+import { SkillsManagementView } from "./components/SkillsManagementView";
 import { TopologyView } from "./components/TopologyView";
 import { ValidationRecoveryView } from "./components/ValidationRecoveryView";
 
 type WorkspaceTab =
   | "workflows"
+  | "chat"
   | "devices"
   | "requirements"
   | "topology"
@@ -84,6 +92,11 @@ export function App() {
   const [recoveryHistory, setRecoveryHistory] = useState<RecoveryRecordDTO[]>([]);
   const [docPreview, setDocPreview] = useState<NetworkDocumentationReportDTO | null>(null);
   const [docExports, setDocExports] = useState<DocumentationExportDTO[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessageDTO[]>([]);
+  const [aiProviders, setAiProviders] = useState<ModelProviderConfigDTO[]>([]);
+  const [projectContext, setProjectContext] = useState<ProjectContextSnapshotDTO | null>(null);
+  const [skillRuns, setSkillRuns] = useState<SkillRunDTO[]>([]);
+  const [selectedSkillDetail, setSelectedSkillDetail] = useState<SkillDetailDTO | null>(null);
   const [liveEvents, setLiveEvents] = useState<LiveEventDTO[]>([]);
   const [wsStatus, setWsStatus] = useState<"disconnected" | "connected">("disconnected");
   const [approvalReasons, setApprovalReasons] = useState<Record<string, string>>({});
@@ -143,6 +156,10 @@ export function App() {
         recs,
         dprev,
         dexps,
+        chats,
+        provs,
+        ctx,
+        sruns,
       ] = await Promise.all([
         neaApi.listWorkflows(projectId),
         neaApi.listAudit(projectId),
@@ -162,6 +179,10 @@ export function App() {
         neaApi.listRecoveryHistory(projectId),
         neaApi.previewDocumentation(projectId),
         neaApi.listDocumentationExports(projectId),
+        neaApi.listChatMessages(projectId),
+        neaApi.listAiProviders(),
+        neaApi.getProjectContext(projectId),
+        neaApi.listSkillRuns(projectId),
       ]);
       setWorkflows(wfs);
       setAuditLogs(audits);
@@ -181,6 +202,10 @@ export function App() {
       setRecoveryHistory(recs);
       setDocPreview(dprev);
       setDocExports(dexps);
+      setChatMessages(chats);
+      setAiProviders(provs);
+      setProjectContext(ctx);
+      setSkillRuns(sruns);
       setSelectedWorkflowId((prev) =>
         prev && wfs.some((w) => w.id === prev) ? prev : wfs[0]?.id ?? null
       );
@@ -482,6 +507,13 @@ export function App() {
                 onClick={() => setActiveTab("workflows")}
               >
                 Workflows ({workflows.length})
+              </button>
+              <button
+                type="button"
+                className={activeTab === "chat" ? "active" : ""}
+                onClick={() => setActiveTab("chat")}
+              >
+                Native AI Chat ({chatMessages.length})
               </button>
               <button
                 type="button"
@@ -1135,21 +1167,37 @@ export function App() {
               />
             )}
 
-            {activeTab === "skills" && (
-              <div className="skills-grid">
-                {skills.map((skill) => (
-                  <article key={skill.id} className="skill-card">
-                    <div className="workflow-top">
-                      <strong>{skill.display_name}</strong>
-                      <span className="state-badge">{skill.version}</span>
-                    </div>
-                    <p className="muted">
-                      ID: {skill.id} · Mode: {skill.default_mode} · Max Tier: {skill.max_approval_tier}
-                    </p>
-                    <p className="muted">Wave 1 Vendors: {skill.wave_1_vendors.join(", ")}</p>
-                  </article>
-                ))}
-              </div>
+            {activeTab === "chat" && selectedProjectId && (
+              <NativeChatView
+                projectId={selectedProjectId}
+                messages={chatMessages}
+                providers={aiProviders}
+                contextSnapshot={projectContext}
+                onSendMessage={async (content, providerId) => {
+                  await neaApi.sendChatMessage(selectedProjectId, {
+                    content,
+                    provider_id: providerId,
+                  });
+                  await loadProjectData(selectedProjectId);
+                }}
+              />
+            )}
+
+            {activeTab === "skills" && selectedProjectId && (
+              <SkillsManagementView
+                projectId={selectedProjectId}
+                skills={skills}
+                selectedSkillDetail={selectedSkillDetail}
+                skillRuns={skillRuns}
+                onSelectSkill={async (skillId) => {
+                  const detail = await neaApi.getSkillDetail(skillId);
+                  setSelectedSkillDetail(detail);
+                }}
+                onStartSkillRun={async (skillId, inputs) => {
+                  await neaApi.startSkillRun(selectedProjectId, skillId, inputs);
+                  await loadProjectData(selectedProjectId);
+                }}
+              />
             )}
 
             {activeTab === "audit" && (

@@ -135,3 +135,51 @@ class ExportDocumentationBody(BaseModel):
     """HTTP payload requesting handover documentation export in one of 7 formats."""
 
     format: str = Field(pattern="^(docx|pdf|xlsx|csv|svg|png|json)$")
+
+
+class ChatMessageCreateBody(BaseModel):
+    """HTTP payload sending a user prompt into project-scoped Native AI Chat."""
+
+    content: str = Field(min_length=1, max_length=16000)
+    provider_id: str | None = None
+    actor: str = Field(default="operator", min_length=1, max_length=128)
+
+
+class RegisterModelProviderBody(BaseModel):
+    """HTTP payload configuring a model provider without storing raw plaintext API keys."""
+
+    id: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9._-]+$")
+    name: str = Field(min_length=1, max_length=128)
+    provider_type: str = Field(
+        default="openai_compatible",
+        pattern="^(openai_compatible|anthropic|gemini|ollama|custom)$",
+    )
+    base_url: str = Field(min_length=4, max_length=512)
+    model_name: str = Field(min_length=1, max_length=128)
+    api_key_vault_key: str | None = Field(default=None, max_length=128)
+    timeout_seconds: float = Field(default=15.0, ge=0.1, le=300.0)
+    max_retries: int = Field(default=2, ge=0, le=5)
+    enabled: bool = True
+    set_default: bool = True
+
+
+class SkillDetailResponse(BaseModel):
+    """Full Skill Manifest details including workflow stages, gates, and device matrix."""
+
+    id: str
+    version: str
+    name: str
+    display_name: str
+    category: str
+    required_inputs: list[str]
+    optional_inputs: list[str]
+    preconditions: list[str]
+    capabilities: list[str]
+    allowed_tools: list[str]
+    permission_level: dict[str, Any]
+    workflow_definition: str
+    stages: list[str]
+    approval_gates: list[dict[str, Any]]
+    expected_outputs: list[str]
+    supported_device_matrix: dict[str, list[str]]
+    acceptance_tests: list[str]

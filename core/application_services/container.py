@@ -10,6 +10,9 @@ from alembic.config import Config
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from ai.model_adapter import ModelAdapterRegistry
+from ai.native_chat import DeterministicTaskRouter, NativeChatService
+from ai.tool_registry import AiToolRegistry, ProjectContextManager
 from configs.settings import NEASettings, load_settings
 from core.application_services.contracts import WorkflowSummaryDTO
 from core.application_services.project_service import ProjectService
@@ -173,6 +176,53 @@ class AppContainer:
         self.documentation_service = DocumentationService(
             self.session_factory,
             exports_dir=self.settings.exports_dir,
+            redactor=self.redactor,
+            audit_service=self.audit_service,
+            event_bus=self.event_bus,
+        )
+        self.model_adapter_registry = ModelAdapterRegistry(
+            vault_service=self.vault_service,
+            redactor=self.redactor,
+        )
+        self.project_context_manager = ProjectContextManager(
+            project_service=self.project_service,
+            inventory_service=self.inventory_service,
+            requirement_service=self.requirement_service,
+            topology_service=self.topology_service,
+            reconciliation_engine=self.reconciliation_engine,
+            config_engine=self.config_engine,
+            workflow_service=self.workflow_service,
+            approval_service=self.approval_service,
+            validation_engine=self.validation_engine,
+            documentation_service=self.documentation_service,
+            redactor=self.redactor,
+        )
+        self.ai_tool_registry = AiToolRegistry(
+            project_service=self.project_service,
+            inventory_service=self.inventory_service,
+            requirement_service=self.requirement_service,
+            topology_service=self.topology_service,
+            reconciliation_engine=self.reconciliation_engine,
+            config_engine=self.config_engine,
+            approval_service=self.approval_service,
+            workflow_service=self.workflow_service,
+            skill_runner=self.skill_runner,
+            validation_engine=self.validation_engine,
+            documentation_service=self.documentation_service,
+            context_manager=self.project_context_manager,
+            audit_service=self.audit_service,
+            redactor=self.redactor,
+        )
+        self.deterministic_router = DeterministicTaskRouter(
+            tool_registry=self.ai_tool_registry,
+            skill_registry=self.skill_registry,
+        )
+        self.native_chat_service = NativeChatService(
+            self.session_factory,
+            model_registry=self.model_adapter_registry,
+            context_manager=self.project_context_manager,
+            tool_registry=self.ai_tool_registry,
+            deterministic_router=self.deterministic_router,
             redactor=self.redactor,
             audit_service=self.audit_service,
             event_bus=self.event_bus,
