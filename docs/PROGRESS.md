@@ -1,4 +1,6 @@
-# Tiến độ dự án Network Engineer Agent - NEA
+# Tiến độ dự án Network Engineer Agent - NEA (Lịch sử V1: Phase 0-14)
+
+> **Chuyển đổi V2**: Chủ dự án đã phê duyệt kiến trúc NEA V2 (Antigravity Plugin + Field MCP Server + Offline CLI `nea`). Lộ trình và trạng thái hiện hành nằm tại [docs/PROGRESS_V2.md](PROGRESS_V2.md); tài liệu này giữ nguyên làm hồ sơ nghiệm thu v1.
 
 - **Kho lưu trữ**: [https://github.com/PHtai16/Network_agent](https://github.com/PHtai16/Network_agent)
 - **Kiến trúc chuẩn**: Modular Monolith 5 tầng, Local-First trên Windows, một nguồn logic duy nhất qua Application Services của Core Engine

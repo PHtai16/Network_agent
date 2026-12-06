@@ -120,7 +120,7 @@ Luồng chuẩn: `Task -> Implement -> Test -> Review Diff -> Security Check -> 
 6. Chỉ stage các tệp thuộc phạm vi công việc đang thực hiện.
 7. Tạo commit theo chuẩn Conventional Commits (ví dụ `feat(network): implement device discovery service`). Tuyệt đối không tạo commit rỗng.
 
-Đồng bộ tiến độ đi kèm: chỉ đánh dấu `DONE` trong `docs/PROGRESS.md` khi toàn bộ tiêu chí nghiệm thu đã đạt và ghi nhận Commit SHA khi phù hợp. Không ghi nhận kết quả chưa thực sự chạy.
+Đồng bộ tiến độ đi kèm: chỉ đánh dấu `DONE` trong `docs/PROGRESS_V2.md` (hoặc `docs/PROGRESS.md` đối với hạng mục v1) khi toàn bộ tiêu chí nghiệm thu đã đạt và ghi nhận Commit SHA khi phù hợp. Không ghi nhận kết quả chưa thực sự chạy.
 
 ### 9.3. Push tự động và Xác minh Remote
 Ngay sau khi commit hợp lệ trên `main`, thực thi `git push origin main` mà không cần xin phép lại từng lần, rồi bắt buộc:

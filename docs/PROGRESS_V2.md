@@ -1,0 +1,51 @@
+# PROGRESS_V2.md - Lộ trình và Tiến độ NEA V2
+
+Tài liệu này theo dõi quá trình chuyển đổi Network Engineer Agent sang kiến trúc V2 dùng cho cá nhân kỹ sư mạng và IT helpdesk trên Windows. Hồ sơ lịch sử v1 Phase 0-14 vẫn lưu tại [docs/PROGRESS.md](PROGRESS.md).
+
+## 1. Bảy Nhãn Nghiệm thu Bắt buộc
+
+| Nhãn | Ý nghĩa chính xác |
+| :--- | :--- |
+| `NOT_IMPLEMENTED` | Chưa cài đặt driver hoặc logic thực thi cho phần cứng tương ứng |
+| `IMPLEMENTED` | Đã có mã nguồn nhưng chưa có kiểm thử tự động |
+| `UNIT_VERIFIED` | Đã kiểm chứng logic độc lập bằng unit test hoặc mock cục bộ |
+| `OFFLINE_INTEGRATION_VERIFIED` | Đã kiểm chứng liên thông nhiều tầng qua SQLite, MCP stdio, CLI hoặc mock transport |
+| `SIMULATOR_VERIFIED` | Đã kiểm chứng thực tế trên MikroTik CHR, GNS3 hoặc EVE-NG |
+| `PHYSICAL_DEVICE_VERIFIED` | Đã kiểm chứng trên thiết bị mạng vật lý được phép |
+| `BLOCKED` | Đang bị chặn bởi thiếu phần cứng, quyền hoặc phụ thuộc ngoài |
+
+## 2. Lộ trình Triển khai V2.0 đến V2.6
+
+| Giai đoạn | Hạng mục | Trạng thái | Nhãn nghiệm thu | Commit |
+| :--- | :--- | :--- | :--- | :--- |
+| `V2.0` | Đồng bộ `PROGRESS_V2.md`, `README.md`, `AGENTS.md`, `GEMINI.md` và Playbook | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (V2.0) |
+| `V2.1` | Cài đặt `netmiko`, `paramiko`, `ncclient`, `rich` trong `.venv` và cập nhật `pyproject.toml` | `PENDING` | `NOT_IMPLEMENTED` | `-` |
+| `V2.2` | Read-Only Command Guard, nâng cấp Serial/SSH, SSH Jump và `FieldDeviceInventory` | `PENDING` | `NOT_IMPLEMENTED` | `-` |
+| `V2.3` | Bộ 9 sổ tay hãng tại `references/vendors/`, `INDEX.yaml`, ghi chú thực địa và `FieldDocStore` | `PENDING` | `NOT_IMPLEMENTED` | `-` |
+| `V2.4` | `AntiLockoutAnalyzer`, `ConfigurationEngine` động, `FieldOperationsService` DAG và Field MCP Server | `PENDING` | `NOT_IMPLEMENTED` | `-` |
+| `V2.5` | Offline Field CLI `nea` gồm `ports`, `devices`, `triage`, `backup`, `bootstrap`, `deploy`, `docs`, `ui` | `PENDING` | `NOT_IMPLEMENTED` | `-` |
+| `V2.6` | Antigravity Plugin `plugin/nea-network/`, script cài đặt, bộ mẫu Camera nhiều tầng và Lab Guide | `PENDING` | `NOT_IMPLEMENTED` | `-` |
+
+## 3. Ma trận Hỗ trợ Hãng và Hệ điều hành
+
+| Hãng / Hệ điều hành | Sổ tay V2 | Driver NEA | Mock & Unit | Simulator Lab | Thiết bị vật lý |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Cisco IOS / IOS-XE | `PENDING` | Wave 1 `OFFLINE_INTEGRATION_VERIFIED` | `OFFLINE_INTEGRATION_VERIFIED` | `PENDING` | `PENDING` |
+| Cisco NX-OS | `PENDING` | Dùng chung kiểm tra Cisco | `UNIT_VERIFIED` | `PENDING` | `PENDING` |
+| MikroTik RouterOS v6 / v7 | `PENDING` | Wave 1 `OFFLINE_INTEGRATION_VERIFIED` | `OFFLINE_INTEGRATION_VERIFIED` | `PENDING` | `PENDING` |
+| Fortinet FortiOS 7.0-7.4 | `PENDING` | Wave 1 `OFFLINE_INTEGRATION_VERIFIED` | `OFFLINE_INTEGRATION_VERIFIED` | `PENDING` | `PENDING` |
+| Juniper Junos OS | `PENDING` | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
+| Huawei VRP 5 / VRP 8 | `PENDING` | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
+| HPE Aruba AOS-CX / AOS-S | `PENDING` | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
+| Ruijie RGOS / EG | `PENDING` | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
+| TP-Link Omada / JetStream | `PENDING` | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
+
+## 4. Trạng thái Tái sử dụng các Module V1
+
+- **Giữ làm lõi trực tiếp**: `security/redaction/`, `security/credentials/`, `security/audit/`, `transports/`, `drivers/`, `core/workflow/dependency_graph.py`, `network/planning/ipam.py`, `network/configuration/`, `documentation/`, `ai/knowledge/`.
+- **Giữ làm đường dẫn tùy chọn**: `apps/desktop` Local Web GUI dùng khi cần xem Topology, diff dài hoặc tải báo cáo bàn giao; luồng 10/12 giai đoạn của `SkillRunner` và ticket `ApprovalService` trên Web GUI vẫn hoạt động cho dự án dạng structured mà không bắt buộc phải đi qua khi chạy thao tác thực địa 1 bước từ Plugin hoặc CLI.
+
+## 5. Giới hạn Hiện tại
+
+- Chưa có kết nối thiết bị vật lý hay VM/simulator đang chạy sẵn trên máy khi kiểm thử offline; mọi bài test kết nối thật cần chạy lại theo [docs/LAB_VERIFICATION_GUIDE.md](LAB_VERIFICATION_GUIDE.md) sau khi hoàn tất.
+- Năm hãng Wave 2 giữ trạng thái `NOT_IMPLEMENTED` cho tới khi viết đủ Device Driver và kiểm chứng cú pháp thực tế.
