@@ -42,3 +42,15 @@ $env:NEA_DATABASE_URL = "sqlite:///.runtime/test_check.db"
 - Chỉ gắn nhãn `OFFLINE_INTEGRATION_VERIFIED` khi đã kiểm thử liên kết thực giữa nhiều lớp như Alembic + SQLite + Repository + Audit Log hoặc giữa nhiều module nghiệp vụ với mock device.
 - Chỉ gắn nhãn `SIMULATOR_VERIFIED` khi đã chạy thành công trên GNS3 hoặc EVE-NG.
 - Tuyệt đối không gắn nhãn `PHYSICAL_DEVICE_VERIFIED` từ kết quả mock hay simulator.
+
+---
+
+## 4. Thư viện 47 Kịch bản Giả lập Offline
+
+Bộ kịch bản tại `ai/training/catalog.py` gồm 47 tình huống thuộc 7 nhóm (`switching`, `routing`, `firewall`, `wireless`, `wan_sdwan`, `multi_vendor`, `infrastructure`) trải đều trên cả 10 hãng. Agent nhận đầu vào ẩn nguyên nhân gốc (`ScenarioAgentInput`), chẩn đoán từ telemetry mô phỏng, tra cứu sổ tay chính hãng và được chấm độc lập 7 trục trước khi lưu Workflow Memory ở trạng thái `SIMULATED`.
+
+```powershell
+.venv\Scripts\nea.exe train --all --no-record
+```
+
+Toàn bộ kết quả từ lệnh trên mang nhãn `OFFLINE_INTEGRATION_VERIFIED` và không thay thế cho `SIMULATOR_VERIFIED` hay `PHYSICAL_DEVICE_VERIFIED`.

@@ -25,7 +25,8 @@ Tài liệu này theo dõi quá trình chuyển đổi Network Engineer Agent sa
 | `V2.4` | `AntiLockoutAnalyzer`, `ConfigurationEngine` động, `FieldOperationsService` DAG và Field MCP Server | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `339c3f5` |
 | `V2.5` | Offline Field CLI `nea` gồm `ports`, `devices`, `triage`, `backup`, `bootstrap`, `deploy`, `docs`, `ui` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `4c2b51a` |
 | `V2.6` | Antigravity Plugin `plugin/nea-network/`, script cài đặt, bộ mẫu Camera nhiều tầng và Lab Guide | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `1922e6a` |
-| `V2.7` | Security hardening biên file/URL/CLI, nạp tài liệu H3C & Peplink, và vòng lặp huấn luyện offline `ai/training/` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (V2.7) |
+| `V2.7` | Security hardening biên file/URL/CLI, nạp tài liệu H3C & Peplink, và vòng lặp huấn luyện offline `ai/training/` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `479c623` |
+| `V2.8` | Mở rộng thư viện 47 kịch bản 7 nhóm, chấm điểm ground truth 7 trục và Workflow Memory 4 trạng thái | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (V2.8) |
 
 ## 3. Ma trận Hỗ trợ Hãng và Hệ điều hành
 

@@ -1,7 +1,9 @@
 """Offline scenario generation, simulation, workflow memory, skill synthesis, and learning."""
 
+from ai.training.catalog import build_scenario_catalog
 from ai.training.engine import (
     ContinuousLearningLoop,
+    OfflineDiagnosticAgent,
     ScenarioGenerator,
     ScenarioSimulator,
     SkillSynthesizer,
@@ -9,31 +11,47 @@ from ai.training.engine import (
     build_training_loop,
 )
 from ai.training.models import (
+    AgentScenarioSubmission,
     LearningCycleReport,
     LearningGap,
     NetworkScenario,
+    ScenarioAgentInput,
     ScenarioCategory,
     ScenarioCheckResult,
+    ScenarioDifficulty,
+    ScenarioGroundTruth,
+    ScenarioGroup,
+    ScoreBucket,
     SimulationReport,
     SkillDraftResult,
+    WorkflowLifecycleState,
     WorkflowMemoryRecord,
     WorkflowStep,
 )
 
 __all__ = [
+    "AgentScenarioSubmission",
     "ContinuousLearningLoop",
     "LearningCycleReport",
     "LearningGap",
     "NetworkScenario",
+    "OfflineDiagnosticAgent",
+    "ScenarioAgentInput",
     "ScenarioCategory",
     "ScenarioCheckResult",
+    "ScenarioDifficulty",
     "ScenarioGenerator",
+    "ScenarioGroundTruth",
+    "ScenarioGroup",
     "ScenarioSimulator",
+    "ScoreBucket",
     "SimulationReport",
     "SkillDraftResult",
     "SkillSynthesizer",
+    "WorkflowLifecycleState",
     "WorkflowMemoryRecord",
-    "WorkflowStep",
     "WorkflowMemoryStore",
+    "WorkflowStep",
+    "build_scenario_catalog",
     "build_training_loop",
 ]

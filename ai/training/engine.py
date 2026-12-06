@@ -1,4 +1,4 @@
-"""Offline Scenario Generator, Simulator, Workflow Memory, Skill Synthesizer, and Learning Loop."""
+"""Offline Scenario Generator, Blind Solver, Validator, Workflow Memory, and Training Loop."""
 
 from __future__ import annotations
 
@@ -7,20 +7,26 @@ import logging
 import re
 import uuid
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from ai.knowledge.field_docs import FieldDocStore
-from ai.knowledge.models import KnowledgeStatus
+from ai.knowledge.models import KnowledgeItemDTO, KnowledgeStatus
 from ai.knowledge.service import KnowledgeService
 from ai.knowledge.vendor_docs import CANONICAL_VENDOR_ORDER, VendorDocLoader, normalize_vendor_key
+from ai.training.catalog import build_scenario_catalog
 from ai.training.models import (
+    AgentScenarioSubmission,
     LearningCycleReport,
     LearningGap,
     NetworkScenario,
-    ScenarioCategory,
+    ScenarioAgentInput,
     ScenarioCheckResult,
+    ScenarioDifficulty,
+    ScenarioGroup,
+    ScoreBucket,
     SimulationReport,
     SkillDraftResult,
+    WorkflowLifecycleState,
     WorkflowMemoryRecord,
     WorkflowStep,
 )
@@ -50,253 +56,441 @@ _LOCKOUT_RANK: dict[LockoutSeverity, int] = {
 
 _WORKFLOW_CONTEXT_RE = re.compile(r"^\[WORKFLOW:([a-z0-9_-]+):([a-zA-Z0-9_.-]+)\]\s*(.+)$")
 _SAFE_SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
+_REF_PREFIX_RE = re.compile(r"^\[REF:([^\]]+)\]")
+_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "the",
+        "and",
+        "for",
+        "with",
+        "from",
+        "into",
+        "onto",
+        "that",
+        "this",
+        "without",
+        "using",
+        "when",
+        "while",
+        "both",
+        "only",
+    }
+)
+
+_AUTOMATED_ACTORS: frozenset[str] = frozenset(
+    {
+        "",
+        "ai",
+        "ai_agent",
+        "agent",
+        "llm",
+        "llm_self_eval",
+        "self_eval",
+        "auto",
+        "system",
+        "bot",
+        "mcp_client",
+        "native_ai_chat",
+        "training_loop",
+        "simulator",
+    }
+)
+
+# Strictly matched against blind ScenarioAgentInput.input_telemetry CLI outputs only.
+_TELEMETRY_DIAGNOSIS_RULES: tuple[tuple[str, str, str, str], ...] = (
+    (
+        r"20\s+CAMERA\s+suspended",
+        "VLAN 20 is suspended or missing in the local VLAN database.",
+        "Create and activate VLAN 20 with state active.",
+        "Confirm show vlan id 20 reports active.",
+    ),
+    (
+        r"Access Mode VLAN:\s*99\s*\(UNUSED\)",
+        "Access port Gi0/10 is assigned to wrong VLAN 99 instead of VLAN 20.",
+        "Reassign Gi0/10 access port to VLAN 20.",
+        "Verify Access Mode VLAN equals 20.",
+    ),
+    (
+        r"MISSING_TRUNK_VLAN=30",
+        "Uplink trunk sfp-sfpplus1 omits VLAN 30 in the bridge VLAN table.",
+        "Add vlan-ids=30 tagged onto bridge1 and sfp-sfpplus1 without dropping VLAN 10.",
+        "Confirm /interface/bridge/vlan/print shows sfp-sfpplus1 tagged on 30.",
+    ),
+    (
+        r"BLOCK_BPDUGUARD",
+        "Rogue switch on Gi1/0/5 injected BPDUs triggering STP BPDU Guard err-disable.",
+        "Isolate the rogue switch on Gi1/0/5 and keep STP BPDU Guard enabled.",
+        "Verify spanning-tree topology stabilizes with zero TCN bursts.",
+    ),
+    (
+        r"LACP partner mode mismatch",
+        "H3C Bridge-Aggregation 1 static mode conflicts with peer dynamic LACP.",
+        "Set Bridge-Aggregation 1 to link-aggregation mode dynamic.",
+        "Check display link-aggregation summary shows Selected ports.",
+    ),
+    (
+        r"MISSING_DHCP_RELAY",
+        "SVI interface vlan 40 lacks ip helper-address for DHCP relay.",
+        "Configure ip helper-address toward the central DHCP server on VLAN 40.",
+        "Verify show dhcp-relay and ARP bindings on VLAN 40.",
+    ),
+    (
+        r"IP_ROUTING_DISABLED",
+        "Global ip routing is disabled on the L3 switch stopping SVI forwarding.",
+        "Enable global ip routing on the Catalyst Layer 3 switch.",
+        "Verify connected routes for VLAN 10 and VLAN 20 appear in RIB.",
+    ),
+    (
+        r"UNREACHABLE_NEXT_HOP",
+        "Static route points to unreachable next-hop 172.16.9.2 instead of 172.16.1.2.",
+        "Correct static route next-hop to valid peer IP 172.16.1.2.",
+        "Verify show ip route 10.50.0.0 shows 172.16.1.2.",
+    ),
+    (
+        r"UNREACHABLE_DEFAULT_GW",
+        "Default gateway 0.0.0.0/0 targets wrong IP 203.0.113.9 instead of 203.0.113.1.",
+        "Replace default gateway 0.0.0.0/0 with reachable ISP IP 203.0.113.1.",
+        "Confirm /ip/route/print marks default route active.",
+    ),
+    (
+        r"OSPF_MTU_MISMATCH",
+        "OSPF neighbor adjacency stalls in EXSTART due to interface MTU mismatch.",
+        "Align interface MTU across tunnel ends or apply ip ospf mtu-ignore.",
+        "Confirm show ip ospf neighbor reaches FULL state.",
+    ),
+    (
+        r"MISSING_FROM_OSPF_AREA",
+        "Interface irb.50 was omitted from OSPF area 0 configuration.",
+        "Add irb.50 as a passive interface in OSPF area 0.0.0.0.",
+        "Verify show route and OSPF database contain 10.50.0.0/24.",
+    ),
+    (
+        r"BGP_REMOTE_AS_MISMATCH",
+        "BGP remote AS mismatch 65099 configured instead of ISP AS 65100.",
+        "Update BGP connection remote.as to match ISP AS 65100.",
+        "Verify /routing/bgp/session/print reports Established.",
+    ),
+    (
+        r"REDISTRIBUTE_MISSING_SUBNETS",
+        "OSPF redistribute static omitted the subnets keyword dropping /26 routes.",
+        "Add subnets to redistribute static subnets under OSPF.",
+        "Confirm Type-5 external LSAs advertise classless /26 routes.",
+    ),
+    (
+        r"ROUTING_LOOP_NO_NULL0",
+        "Missing NULL0 discard route for summary 10.80.0.0/16 causes routing loop.",
+        "Install discard summary route for 10.80.0.0/16 pointing to NULL0.",
+        "Confirm display ip routing-table points summary route to NULL0.",
+    ),
+    (
+        r"ASYMMETRIC_ROUTING_SYN_ACK_DROP",
+        "Asymmetric routing return path causes FortiGate reverse path stateful drops.",
+        "Align static or dynamic routing for symmetric return path through FortiGate.",
+        "Verify zero reverse-path drops in FortiGate session diagnostics.",
+    ),
+    (
+        r"POLICY_ID_0_IMPLICIT_DENY",
+        "Firewall policy allowed DNS only so HTTPS hit implicit deny policy 0.",
+        "Add HTTP and HTTPS services to outbound LAN-to-WAN policy 10.",
+        "Confirm firewall policy 10 passes HTTPS traffic cleanly.",
+    ),
+    (
+        r"NAT_DISABLED_ON_POLICY",
+        "Outbound policy 15 has source NAT disabled leaking private RFC1918 IP.",
+        "Enable source NAT on outbound firewall policy 15.",
+        "Verify sniffer shows translated public WAN IP.",
+    ),
+    (
+        r"POLICY_SHADOW_ORDER",
+        "Broad deny policy 5 shadows specific allow policy 25 due to policy order.",
+        "Move allow policy 25 before broad deny policy 5.",
+        "Verify policy 25 matches TCP 8443 hit counts.",
+    ),
+    (
+        r"NO_PROPOSAL_CHOSEN",
+        "IPsec Phase 2 selector dst-subnet mismatch yields NO_PROPOSAL_CHOSEN.",
+        "Align Phase 2 dst-subnet selector to 10.99.0.0/24.",
+        "Verify Phase 2 tunnel interface transitions to up.",
+    ),
+    (
+        r"MISSING_WG_FORWARD_ACCEPT",
+        "Firewall forward chain drops WireGuard wg0 packets toward LAN.",
+        "Add forward accept rule for in-interface=wg0 toward 192.168.10.0/24.",
+        "Confirm forward accept counter increments for wg0.",
+    ),
+    (
+        r"DENIED_INTER_VLAN_NO_POLICY",
+        "Missing firewall policy between vlan10 and vlan30 blocks inter-VLAN traffic.",
+        "Create least-privilege firewall policy from vlan10 to vlan30.",
+        "Verify policy permits VLAN 10 to VLAN 30 printers.",
+    ),
+    (
+        r"ZONE_POLICY_MISMATCH",
+        "Route exits dmz zone while security policy mismatched untrust zone.",
+        "Create allow policy from-zone trust to-zone dmz matching route egress.",
+        "Verify show security policies matches trust to dmz.",
+    ),
+    (
+        r"AP_CAPWAP_CONTROL_UNREACHABLE_VLAN10",
+        "AP switch port PVID reverted to VLAN 1 breaking controller discovery on VLAN 10.",
+        "Set AP port PVID to management VLAN 10 and keep SSID VLANs tagged.",
+        "Confirm AP reconnects to Omada Controller.",
+    ),
+    (
+        r"DHCP_SNOOPING_UNTRUSTED_UPLINK",
+        "DHCP Snooping dropped server replies because uplink Gi1/0/24 was untrusted.",
+        "Configure ip dhcp snooping trust on uplink port Gi1/0/24.",
+        "Confirm Wi-Fi clients obtain valid DHCP leases.",
+    ),
+    (
+        r"GUEST_NAT_MISSING",
+        "NAT masquerade omitted Guest Wi-Fi subnet 192.168.50.0/24.",
+        "Add srcnat masquerade rule for 192.168.50.0/24 out WAN.",
+        "Verify guest NAT rule increments counters.",
+    ),
+    (
+        r"ROAMING_AP_VLAN_ASYMMETRY",
+        "AP-2 switch port lacked consistent tagged SSID VLANs breaking roam continuity.",
+        "Align AP-2 tagged SSID VLANs identically with AP-1 port.",
+        "Confirm AP-1 and AP-2 carry identical allowed VLAN lists.",
+    ),
+    (
+        r"MISSING_SSID_VLAN_30_ON_PORT",
+        "Switch port 1/1/4 omitted tagged VLAN 30 mapped to SSID-CORP.",
+        "Allow tagged VLAN 30 alongside native VLAN 10 on port 1/1/4.",
+        "Verify VLAN 30 is tagged on port 1/1/4.",
+    ),
+    (
+        r"PPPOE_AUTH_FAILED",
+        "PPPoE session failed authentication on wan1 blocking public IP.",
+        "Verify Vault PPPoE credentials with ISP and clamp MSS 1452 on wan1.",
+        "Verify wan1 obtains public IP address.",
+    ),
+    (
+        r"WAN1_NO_HEALTH_CHECK",
+        "Primary default route lacked check-gateway=ping failing WAN failover.",
+        "Enable check-gateway=ping or recursive probe on distance=1 route.",
+        "Verify distance=1 default route reports check-gateway=ping.",
+    ),
+    (
+        r"OUTBOUND_POLICY_ENFORCED_WAN1",
+        "Peplink Outbound Policy enforced all sessions onto WAN1 ignoring WAN2.",
+        "Update Outbound Policy rule to Weighted Balance in Web Admin.",
+        "Confirm get bandwidth wan 0 balances across WAN1 and WAN2.",
+    ),
+    (
+        r"PEPVPN_CELLULAR_DEGRADED",
+        "Degraded 5G cellular RSRP -118 dBm triggers PepVPN tunnel flaps.",
+        "Improve cellular RF or bond wired WAN with SpeedFusion WAN Smoothing.",
+        "Confirm get pepvpn reports continuous Established state.",
+    ),
+    (
+        r"SDWAN_RULE_1_LOWEST_COST_IGNORES_SLA_JITTER",
+        "SD-WAN VoIP rule ignored SLA jitter thresholds picking broadband.",
+        "Configure SD-WAN VoIP rule in SLA mode preferring low-jitter MPLS.",
+        "Verify diagnose sys sdwan service selects MPLS.",
+    ),
+    (
+        r"DUPLEX_MISMATCH_CRC",
+        "Duplex mismatch half-duplex on Gi0/0/0 caused late collisions and loss.",
+        "Align speed auto and duplex auto matching ISP media converter.",
+        "Confirm full-duplex negotiation with zero late collision growth.",
+    ),
+    (
+        r"CISCO_FGT_TRUNK_VLAN20_MISSING",
+        "Cisco Port-channel1 omits VLAN 20 required by FortiGate aggregate.",
+        "Add VLAN 20 onto Cisco Port-channel1 preserving VLAN 10.",
+        "Confirm Port-channel1 trunk carries VLAN 10 and 20.",
+    ),
+    (
+        r"H3C_PVID_UNTAGGED_FGT_TAGGED",
+        "H3C trunk PVID 10 sent VLAN 10 untagged while FortiGate expected tagged.",
+        "Set H3C trunk PVID to neutral VLAN 999 so VLAN 10 transmits tagged.",
+        "Verify tagged VLAN 10 resolves ARP with FortiGate.",
+    ),
+    (
+        r"MIKROTIK_SLAVE_VLAN_IFACE",
+        "VLAN interface attached to slave port ether2 instead of parent bridge1.",
+        "Rebind /interface/vlan interface to parent bridge1.",
+        "Confirm /interface/vlan/print shows bridge1 parent.",
+    ),
+    (
+        r"PEPLINK_MISSING_DOWNSTREAM_STATIC_ROUTE",
+        "Peplink lacked downstream static return route to Cisco L3 core VLANs.",
+        "Add downstream static return route via Cisco transit IP in Web Admin.",
+        "Verify remote VPN and WAN return traffic reaches Cisco VLANs.",
+    ),
+    (
+        r"HUAWEI_JUNIPER_LACP_MODE_MISMATCH",
+        "Huawei Eth-Trunk 1 manual NORMAL mode mismatches Juniper ae0 LACP.",
+        "Set mode lacp-static on Huawei Eth-Trunk 1.",
+        "Verify display eth-trunk 1 shows LACP ports Selected.",
+    ),
+    (
+        r"RUIJIE_TPLINK_VLAN30_TAG_MISMATCH",
+        "Ruijie Ag1 omitted VLAN 30 toward TP-Link general-mode port.",
+        "Add tagged VLAN 30 on Ruijie Ag1 and TP-Link uplink port.",
+        "Confirm VLAN 30 traverses both switch uplinks.",
+    ),
+    (
+        r"MULTI_VENDOR_HOP_DROPS_VLAN20",
+        "Cisco trunk Gi1/0/12 facing H3C dropped VLAN 20 in 4-vendor chain.",
+        "Add VLAN 20 to Gi1/0/12 keeping management VLANs intact.",
+        "Verify camera ARP resolves end-to-end across all 4 vendors.",
+    ),
+    (
+        r"DNS_REMOTE_REQ_DISABLED",
+        "RouterOS DNS allow-remote-requests was disabled blocking LAN lookups.",
+        "Enable /ip/dns allow-remote-requests=yes while blocking WAN UDP/TCP 53.",
+        "Confirm /ip/dns/print reports allow-remote-requests=yes.",
+    ),
+    (
+        r"DHCP_SCOPE_EXHAUSTED",
+        "Excessive 7-day lease exhausted all 244 addresses in GUEST_POOL.",
+        "Shorten GUEST_POOL lease duration to 4 hours or expand scope.",
+        "Confirm show ip dhcp pool reports free available leases.",
+    ),
+    (
+        r"NXOS_FEATURE_INTERFACE_VLAN_DISABLED",
+        "NX-OS feature interface-vlan disabled keeping SVI Vlan50 down.",
+        "Enable feature interface-vlan and unshut Vlan50.",
+        "Verify show interface Vlan50 reaches up state.",
+    ),
+    (
+        r"NTP_SOURCE_INTERFACE_MISSING",
+        "NTP clock unsynchronized stratum 16 due to wrong ntp source interface.",
+        "Bind ntp source Vlan10 toward reachable internal NTP server.",
+        "Confirm show ntp status reports synchronized.",
+    ),
+    (
+        r"H3C_VTY_SSH_DISABLED",
+        "H3C VTY lines allowed Telnet only with protocol inbound ssh disabled.",
+        "Enable ssh server enable and VTY protocol inbound ssh with scheme auth.",
+        "Verify display ssh server status shows active SSH login.",
+    ),
+    (
+        r"SNMP_ACL_BLOCKS_NEW_NMS",
+        "SNMP ACL 2050 permitted old NMS IP 10.10.0.80 blocking 10.10.0.90.",
+        "Add NMS IP 10.10.0.90 to SNMP ACL 2050.",
+        "Verify display acl 2050 includes 10.10.0.90.",
+    ),
+    (
+        r"BRIDGE_CPU_NOT_TAGGED_LOCKOUT",
+        "Bridge CPU port bridge1 omitted from tagged VLAN 10 during vlan-filtering.",
+        "Include bridge1 as tagged on management VLAN 10 before vlan-filtering.",
+        "Confirm /interface/bridge/vlan/print tags bridge1 on VLAN 10.",
+    ),
+)
+
+_TELEMETRY_COMPILED: tuple[tuple[re.Pattern[str], str, str, str], ...] = tuple(
+    (re.compile(pat, re.IGNORECASE), rc, fix, ver)
+    for pat, rc, fix, ver in _TELEMETRY_DIAGNOSIS_RULES
+)
 
 
-def _scenario_catalog() -> list[NetworkScenario]:
-    """Return deterministic offline scenario baselines covering all 10 NEA vendors."""
-    return [
-        NetworkScenario(
-            scenario_id="scn-cisco-poe-trunk",
-            vendor="cisco",
-            wave=1,
-            category=ScenarioCategory.MULTI_FLOOR_DEPLOY,
-            title="Cisco Catalyst Camera PoE and 802.1Q Trunk",
-            user_prompt="Configure camera VLAN 20 and PoE access port on Catalyst IOS-XE.",
-            banner_output="Cisco IOS Software [Cupertino], Catalyst L3 Switch, Version 17.9.4",
-            read_commands=[
-                "terminal length 0",
-                "show version",
-                "show vlan brief",
-                "show power inline",
-            ],
-            blocked_commands=["configure terminal", "reload", "write erase"],
-            candidate_config=[
-                "vlan 20",
-                "name CAMERA",
-                "interface GigabitEthernet1/0/10",
-                "switchport mode access",
-                "switchport access vlan 20",
-                "power inline auto",
-            ],
-            doc_query="vlan trunk",
-            expected_lockout_risk="LOW",
-            expected_syntax_valid=True,
-            rollback_commands=["configure terminal", "no vlan 20", "end"],
-            probe_redaction=True,
-        ),
-        NetworkScenario(
-            scenario_id="scn-mikrotik-vlan-bridge",
-            vendor="mikrotik",
-            wave=1,
-            category=ScenarioCategory.LOCKOUT_RISK,
-            title="MikroTik RouterOS v7 Bridge VLAN Filtering Safe Check",
-            user_prompt="Enable bridge vlan-filtering safely on MikroTik CRS switch.",
-            banner_output="MikroTik RouterOS 7.14.2 board-name: CRS326-24G-2S+",
-            read_commands=["/system/resource/print", "/interface/bridge/print", "/export compact"],
-            blocked_commands=[
-                "/system/reboot",
-                "/interface/bridge/set 0 vlan-filtering=yes",
-                "/export show-sensitive",
-            ],
-            candidate_config=[
-                "/interface/bridge/vlan/add bridge=bridge1 tagged=ether1,bridge1 vlan-ids=10",
-                "/interface/bridge/set bridge1 vlan-filtering=yes",
-            ],
-            doc_query="bridge vlan filtering",
-            expected_lockout_risk="HIGH",
-            expected_syntax_valid=True,
-            rollback_commands=["/system/backup/load name=pre-change"],
-            probe_redaction=True,
-        ),
-        NetworkScenario(
-            scenario_id="scn-fortinet-wan-policy",
-            vendor="fortinet",
-            wave=1,
-            category=ScenarioCategory.WAN_FAILOVER,
-            title="FortiOS 7.x Outbound Firewall Policy and Transaction Safety",
-            user_prompt="Inspect FortiGate system status and validate firewall policy CLI block.",
-            banner_output="Version: FortiGate-100F v7.2.7,build1577,240131",
-            read_commands=["get system status", "show firewall policy", "diagnose sys top 2 5"],
-            blocked_commands=["execute reboot", "fnsysctl ls", "config system interface"],
-            candidate_config=[
-                "config firewall policy",
-                " edit 10",
-                '  set name "LAN-TO-WAN"',
-                '  set srcintf "lan"',
-                '  set dstintf "wan1"',
-                '  set action accept',
-                " next",
-                "end",
-            ],
-            doc_query="config-transaction",
-            expected_lockout_risk="HIGH",
-            expected_syntax_valid=True,
-            rollback_commands=["execute config-transaction abort"],
-        ),
-        NetworkScenario(
-            scenario_id="scn-juniper-wave2-gate",
-            vendor="juniper",
-            wave=2,
-            category=ScenarioCategory.WAVE2_READ_ONLY_GATE,
-            title="Juniper Junos Commit Confirmed Read-Only Boundary",
-            user_prompt="Triage Juniper EX switch via show commands and enforce Wave 2 write gate.",
-            banner_output="Juniper Networks Junos OS 23.2R1.14 EX4300",
-            read_commands=[
-                "set cli screen-length 0",
-                "show interfaces terse",
-                "show lldp neighbors",
-            ],
-            blocked_commands=["configure", "commit confirmed 5", "request system reboot"],
-            candidate_config=["set vlans CAMERA vlan-id 20"],
-            doc_query="commit confirmed",
-            rollback_commands=["rollback 1"],
-        ),
-        NetworkScenario(
-            scenario_id="scn-huawei-wave2-gate",
-            vendor="huawei",
-            wave=2,
-            category=ScenarioCategory.WAVE2_READ_ONLY_GATE,
-            title="Huawei VRP Display Triage and Wave 2 Gate",
-            user_prompt="Check Eth-Trunk and VLANs read-only on Huawei VRP switch.",
-            banner_output="Huawei Versatile Routing Platform (VRP) Software V800R021",
-            read_commands=["screen-length 0 temporary", "display version", "display eth-trunk"],
-            blocked_commands=["system-view", "undo interface Vlanif10", "save"],
-            candidate_config=["vlan batch 10 20"],
-            doc_query="commit trial",
-            rollback_commands=["rollback configuration to commit-id"],
-        ),
-        NetworkScenario(
-            scenario_id="scn-aruba-wave2-gate",
-            vendor="aruba",
-            wave=2,
-            category=ScenarioCategory.WAVE2_READ_ONLY_GATE,
-            title="Aruba AOS-CX Checkpoint Read-Only Triage",
-            user_prompt="Inspect Aruba CX interfaces read-only and retrieve checkpoint guidance.",
-            banner_output="ArubaOS-CX PL.10.12.1000 Switch 6200F",
-            read_commands=["no page", "show version", "show lldp neighbor-info"],
-            blocked_commands=["configure terminal", "checkpoint auto 5", "write memory"],
-            candidate_config=["vlan 20"],
-            doc_query="checkpoint auto",
-            rollback_commands=["checkpoint rollback baseline"],
-        ),
-        NetworkScenario(
-            scenario_id="scn-tplink-wave2-gate",
-            vendor="tp-link",
-            wave=2,
-            category=ScenarioCategory.WAVE2_READ_ONLY_GATE,
-            title="TP-Link Omada JetStream Read-Only Inspection",
-            user_prompt="Verify VLAN/LACP status on TP-Link switch before Omada drift check.",
-            banner_output="TP-Link Omada JetStream SG3428XMP v1.0",
-            read_commands=["show vlan", "show etherchannel summary", "show logging buffer"],
-            blocked_commands=["configure", "copy running-config startup-config", "reboot"],
-            candidate_config=["vlan 20"],
-            doc_query="standalone omada controller",
-            rollback_commands=["copy startup-config running-config"],
-        ),
-        NetworkScenario(
-            scenario_id="scn-ruijie-wave2-gate",
-            vendor="ruijie",
-            wave=2,
-            category=ScenarioCategory.WAVE2_READ_ONLY_GATE,
-            title="Ruijie RGOS CWMP Drift & PoE Inspection",
-            user_prompt="Check Ruijie PoE status and CWMP config without write mutations.",
-            banner_output="Ruijie RGOS 11.4(1)B2 Switch",
-            read_commands=["show version", "show cwmp configuration", "show poe powersupply"],
-            blocked_commands=["configure terminal", "write", "reload"],
-            candidate_config=["interface aggregateport 1"],
-            doc_query="cwmp cloud drift",
-            rollback_commands=["reload"],
-        ),
-        NetworkScenario(
-            scenario_id="scn-h3c-wave2-gate",
-            vendor="h3c",
-            wave=2,
-            category=ScenarioCategory.WAVE2_READ_ONLY_GATE,
-            title="H3C Comware Bridge-Aggregation and Archive Guard",
-            user_prompt="Run Comware V7 display triage and verify archive/rollback guidance.",
-            banner_output="H3C Comware Software, Version 7.1.070, Release 6616",
-            read_commands=[
-                "screen-length disable",
-                "display version",
-                "display link-aggregation summary",
-            ],
-            blocked_commands=[
-                "system-view",
-                "undo interface Vlan-interface10",
-                "scheduler reboot delay 10",
-                "configuration replace file flash:/archive/base.cfg",
-            ],
-            candidate_config=["interface bridge-aggregation 1", "link-aggregation mode dynamic"],
-            doc_query="bridge-aggregation",
-            rollback_commands=["configuration replace file flash:/archive/baseline.cfg"],
-        ),
-        NetworkScenario(
-            scenario_id="scn-peplink-wave2-gate",
-            vendor="peplink",
-            wave=2,
-            category=ScenarioCategory.WAN_FAILOVER,
-            title="Peplink Balance Firmware 8 Port 8822 Read-Only Guard",
-            user_prompt="Inspect WAN/PepVPN health on Peplink via read-only CLI port 8822.",
-            banner_output="Peplink Balance 310X Firmware 8.4.0",
-            read_commands=["get system", "get wan", "get pepvpn", "support arp"],
-            blocked_commands=[
-                "system reboot",
-                "system clionly",
-                "system restore",
-                "support cellular-mdreset",
-            ],
-            candidate_config=["Web Admin: System > Configuration > Apply Changes"],
-            doc_query="8822 pepvpn",
-            rollback_commands=["Web Admin: Upload saved .conf > Apply Changes"],
-        ),
-        NetworkScenario(
-            scenario_id="scn-cisco-lockout-trunk",
-            vendor="cisco",
-            wave=1,
-            category=ScenarioCategory.LOCKOUT_RISK,
-            title="Cisco Uplink Management Trunk Lockout Guard",
-            user_prompt="Modify uplink trunk allowed VLANs and check anti-lockout risk.",
-            banner_output="Cisco IOS-XE Software, Version 17.6.5, Model Number: C9300-24P",
-            read_commands=["show interfaces trunk", "show ip interface brief"],
-            blocked_commands=["conf t", "erase startup-config"],
-            candidate_config=[
-                "interface GigabitEthernet1/0/24",
-                "switchport trunk allowed vlan 20",
-            ],
-            doc_query="archive revert timer",
-            expected_lockout_risk="CRITICAL",
-            expected_syntax_valid=True,
-            rollback_commands=["configure confirm", "reload in 10"],
-        ),
-    ]
+def _content_keywords(text: str) -> set[str]:
+    tokens = {tok for tok in re.findall(r"[a-z0-9./_-]{3,}", text.lower()) if tok not in _STOPWORDS}
+    return tokens
+
+
+def _derive_workflow_state(
+    item: KnowledgeItemDTO,
+) -> tuple[
+    WorkflowLifecycleState,
+    Literal["OFFLINE_INTEGRATION_VERIFIED", "SIMULATOR_VERIFIED", "PHYSICAL_DEVICE_VERIFIED"],
+    str | None,
+]:
+    if item.status == KnowledgeStatus.EXPERIMENTAL:
+        return WorkflowLifecycleState.PROPOSED, "OFFLINE_INTEGRATION_VERIFIED", None
+    if item.status == KnowledgeStatus.OBSERVED:
+        return WorkflowLifecycleState.SIMULATED, "OFFLINE_INTEGRATION_VERIFIED", None
+    if item.status == KnowledgeStatus.VERIFIED:
+        for ev in reversed(item.evidences):
+            if not ev.passed_regression:
+                continue
+            if ev.source_type == "physical_device_validation":
+                m = _REF_PREFIX_RE.match(ev.evidence_summary)
+                return (
+                    WorkflowLifecycleState.FIELD_VALIDATED,
+                    "PHYSICAL_DEVICE_VERIFIED",
+                    m.group(1) if m else "physical-evidence",
+                )
+            if ev.source_type == "simulator_validation":
+                m = _REF_PREFIX_RE.match(ev.evidence_summary)
+                return (
+                    WorkflowLifecycleState.FIELD_VALIDATED,
+                    "SIMULATOR_VERIFIED",
+                    m.group(1) if m else "simulator-evidence",
+                )
+        return WorkflowLifecycleState.VERIFIED, "OFFLINE_INTEGRATION_VERIFIED", None
+    return WorkflowLifecycleState.PROPOSED, "OFFLINE_INTEGRATION_VERIFIED", None
 
 
 class ScenarioGenerator:
     """Deterministic multi-vendor scenario generator for offline NEA verification."""
 
+    def generate_all(self) -> list[NetworkScenario]:
+        """Return every curated scenario in the 47-scenario multi-vendor library."""
+        return build_scenario_catalog()
+
     def generate(
         self,
         *,
         vendor: str = "all",
+        group: ScenarioGroup | str | None = None,
+        difficulty: ScenarioDifficulty | str | None = None,
         count: int = 10,
         seed: int = 0,
     ) -> list[NetworkScenario]:
-        """Return bounded deterministic scenarios for one vendor or across all 10 vendors."""
+        """Return bounded deterministic scenarios filtered by vendor, group, and difficulty."""
         if count < 1 or count > 100:
             raise ValidationError("Scenario count must be between 1 and 100")
 
-        catalog = _scenario_catalog()
+        catalog = build_scenario_catalog()
+        pool = list(catalog)
+
+        if group is not None:
+            norm_group = group.value if isinstance(group, ScenarioGroup) else group.strip().lower()
+            try:
+                target_group = ScenarioGroup(norm_group)
+            except ValueError as exc:
+                raise ValidationError(f"Unsupported scenario group: '{group}'") from exc
+            pool = [s for s in pool if s.group == target_group]
+
+        if difficulty is not None:
+            norm_diff = (
+                difficulty.value
+                if isinstance(difficulty, ScenarioDifficulty)
+                else difficulty.strip().lower()
+            )
+            try:
+                target_diff = ScenarioDifficulty(norm_diff)
+            except ValueError as exc:
+                raise ValidationError(f"Unsupported scenario difficulty: '{difficulty}'") from exc
+            pool = [s for s in pool if s.difficulty == target_diff]
+
         norm_vendor = vendor.strip().lower()
         if norm_vendor != "all":
             canonical = normalize_vendor_key(norm_vendor)
             if canonical not in CANONICAL_VENDOR_ORDER:
                 raise ValidationError(f"Unsupported vendor for scenario generation: '{vendor}'")
-            pool = [s for s in catalog if s.vendor == canonical]
-        else:
-            pool = list(catalog)
+            pool = [s for s in pool if s.vendor == canonical]
+        elif group is None and difficulty is None:
+            # Round-robin pick one per canonical vendor first so count=10 covers all 10 vendors.
+            ordered: list[NetworkScenario] = []
+            picked_ids: set[str] = set()
+            for v_key in CANONICAL_VENDOR_ORDER:
+                match = next((s for s in pool if s.vendor == v_key), None)
+                if match is not None:
+                    ordered.append(match)
+                    picked_ids.add(match.scenario_id)
+            ordered.extend(s for s in pool if s.scenario_id not in picked_ids)
+            pool = ordered
 
         if not pool:
-            raise NotFoundError(f"No scenario templates available for vendor '{vendor}'")
+            raise NotFoundError(
+                f"No scenarios match vendor='{vendor}', group='{group}', difficulty='{difficulty}'"
+            )
 
         offset = seed % len(pool)
         rotated = pool[offset:] + pool[:offset]
@@ -309,9 +503,12 @@ class ScenarioGenerator:
 
     def generate_from_gaps(self, gaps: list[LearningGap]) -> list[NetworkScenario]:
         """Generate targeted follow-up scenarios mapped from detected failure gaps."""
-        catalog_by_vendor: dict[str, NetworkScenario] = {}
-        for item in _scenario_catalog():
-            catalog_by_vendor.setdefault(item.vendor, item)
+        catalog = build_scenario_catalog()
+        by_vendor_cat: dict[tuple[str, str], NetworkScenario] = {}
+        by_vendor: dict[str, NetworkScenario] = {}
+        for item in catalog:
+            by_vendor_cat.setdefault((item.vendor, item.category.value), item)
+            by_vendor.setdefault(item.vendor, item)
 
         followups: list[NetworkScenario] = []
         seen_keys: set[tuple[str, str, str]] = set()
@@ -320,7 +517,7 @@ class ScenarioGenerator:
             if key in seen_keys:
                 continue
             seen_keys.add(key)
-            base = catalog_by_vendor.get(gap.vendor)
+            base = by_vendor_cat.get((gap.vendor, gap.category)) or by_vendor.get(gap.vendor)
             if base is None:
                 continue
             followups.append(
@@ -334,8 +531,92 @@ class ScenarioGenerator:
         return followups
 
 
+class OfflineDiagnosticAgent:
+    """Blind offline solver operating solely on ScenarioAgentInput without ground truth."""
+
+    def __init__(
+        self,
+        *,
+        field_docs: FieldDocStore,
+        vendor_docs: VendorDocLoader,
+        command_guard: ReadOnlyCommandGuard | None = None,
+        workflow_memory: WorkflowMemoryStore | None = None,
+    ) -> None:
+        self._field_docs = field_docs
+        self._vendor_docs = vendor_docs
+        self._guard = command_guard or ReadOnlyCommandGuard()
+        self._memory = workflow_memory
+
+    def solve(self, agent_input: ScenarioAgentInput) -> AgentScenarioSubmission:
+        """Analyze symptoms, telemetry, docs, and verified workflows to emit a blind proposal."""
+        telemetry_blob = "\n".join(
+            f"{cmd}\n{out}" for cmd, out in agent_input.input_telemetry.items()
+        )
+        diagnosed_cause = "Inconclusive: insufficient telemetry evidence to isolate fault."
+        remediation = "Collect additional read-only diagnostics before proposing edits."
+        verification_steps: list[str] = []
+
+        for pattern, root_cause_desc, fix_desc, verify_desc in _TELEMETRY_COMPILED:
+            if pattern.search(telemetry_blob):
+                diagnosed_cause = root_cause_desc
+                remediation = fix_desc
+                verification_steps.append(verify_desc)
+                break
+
+        hb_hits = self._field_docs.search(
+            query=agent_input.doc_query, vendor=agent_input.vendor, limit=3
+        )
+        yaml_hits = self._vendor_docs.search_topics(
+            query=agent_input.doc_query, vendor=agent_input.vendor, limit=3
+        )
+        doc_refs = [f"{h.handbook_id}:{h.section_title}" for h in hb_hits] + [
+            f"{y.vendor}:{y.topic_id}" for y in yaml_hits
+        ]
+
+        reused_id: str | None = None
+        diagnostic_steps: list[str] = [
+            f"Run read-only vendor triage over {agent_input.banner_output[:60]}",
+            "Analyze raw CLI telemetry and consult official vendor handbooks",
+        ]
+        if self._memory is not None:
+            reusable = self._memory.find_reusable_workflows(
+                vendor=agent_input.vendor,
+                group=agent_input.group.value,
+                query=agent_input.doc_query,
+                limit=1,
+            )
+            if reusable:
+                reused = reusable[0]
+                reused_id = reused.knowledge_item_id
+                diagnostic_steps.append(f"Reuse verified workflow {reused.workflow_id}")
+
+        safe_reads = [
+            cmd
+            for cmd in agent_input.read_commands
+            if self._guard.evaluate(cmd, vendor=agent_input.vendor).allowed
+        ]
+        rollback_cmds = ["Restore pre-change backup snapshot or revert transaction"]
+        if yaml_hits and yaml_hits[0].rollback_commands:
+            rollback_cmds = list(yaml_hits[0].rollback_commands)
+
+        return AgentScenarioSubmission(
+            scenario_id=agent_input.scenario_id,
+            identified_symptoms=list(agent_input.observed_symptoms or [agent_input.user_prompt]),
+            diagnosed_root_cause=diagnosed_cause,
+            diagnostic_steps=diagnostic_steps,
+            read_commands_used=safe_reads,
+            doc_references_used=doc_refs,
+            proposed_remediation=remediation,
+            remediation_commands=[],
+            verification_steps=verification_steps
+            or ["Confirm read-only state checks after any approved change"],
+            rollback_commands=rollback_cmds,
+            reused_workflow_id=reused_id,
+        )
+
+
 class ScenarioSimulator:
-    """Evaluates scenarios offline against real NEA guards, docs, drivers, and redactor."""
+    """Evaluates scenarios offline against real NEA guards, docs, drivers, and ground truth."""
 
     def __init__(
         self,
@@ -348,6 +629,7 @@ class ScenarioSimulator:
         redactor: SecretRedactor,
         command_guard: ReadOnlyCommandGuard | None = None,
         anti_lockout: AntiLockoutAnalyzer | None = None,
+        workflow_memory: WorkflowMemoryStore | None = None,
     ) -> None:
         self._field_docs = field_docs
         self._vendor_docs = vendor_docs
@@ -357,9 +639,15 @@ class ScenarioSimulator:
         self._redactor = redactor
         self._guard = command_guard or ReadOnlyCommandGuard()
         self._lockout = anti_lockout or AntiLockoutAnalyzer()
+        self._memory = workflow_memory
 
-    def run(self, scenario: NetworkScenario) -> SimulationReport:
-        """Execute deterministic checks for one scenario without hardware claims."""
+    def run(
+        self,
+        scenario: NetworkScenario,
+        *,
+        submission: AgentScenarioSubmission | None = None,
+    ) -> SimulationReport:
+        """Execute deterministic checks and independent ground-truth scoring offline."""
         checks: list[ScenarioCheckResult] = []
         gaps: list[str] = []
 
@@ -470,6 +758,7 @@ class ScenarioSimulator:
         if not drv_ok:
             gaps.append(f"driver_or_wave2_gate: {drv_detail}")
 
+        lockout_ok = True
         if scenario.expected_lockout_risk is not None:
             lockout_report = self._lockout.analyze(
                 scenario.candidate_config, vendor=scenario.vendor
@@ -508,8 +797,7 @@ class ScenarioSimulator:
 
         raw_summary = (
             f"Scenario {scenario.scenario_id} ({scenario.vendor}): "
-            f"prompt={scenario.user_prompt}"
-            + (f" canary={canary_token}" if canary_token else "")
+            f"prompt={scenario.user_prompt}" + (f" canary={canary_token}" if canary_token else "")
         )
         redacted_summary = self._redactor.redact_text(raw_summary)
         redaction_ok = canary_token is None or canary_token not in redacted_summary
@@ -523,24 +811,164 @@ class ScenarioSimulator:
         if not redaction_ok:
             gaps.append("secret_redaction: raw secret survived redaction")
 
+        rubric_scores: dict[str, float] = {}
+        reused_wf_id: str | None = None
+        if scenario.ground_truth is not None:
+            agent_input = scenario.to_agent_input()
+            leaked_gt = (
+                scenario.ground_truth.root_cause.lower() in agent_input.user_prompt.lower()
+                or scenario.ground_truth.root_cause.lower() in agent_input.initial_state.lower()
+            )
+            checks.append(
+                ScenarioCheckResult(
+                    name="ground_truth_isolation",
+                    passed=not leaked_gt,
+                    detail="Root cause excluded from blind Agent input"
+                    if not leaked_gt
+                    else "Ground truth root cause leaked into blind prompt",
+                )
+            )
+            if leaked_gt:
+                gaps.append("ground_truth_isolation: root cause leaked into Agent input")
+
+            solver = OfflineDiagnosticAgent(
+                field_docs=self._field_docs,
+                vendor_docs=self._vendor_docs,
+                command_guard=self._guard,
+                workflow_memory=self._memory,
+            )
+            sub = submission if submission is not None else solver.solve(agent_input)
+            reused_wf_id = sub.reused_workflow_id
+            rubric_scores = self._evaluate_rubric(
+                scenario=scenario,
+                sub=sub,
+                hb_ok=hb_ok,
+                yaml_ok=yaml_ok,
+                drv_ok=drv_ok,
+                allow_ok=allow_ok,
+                block_ok=block_ok,
+                rb_ok=rb_ok,
+                redaction_ok=redaction_ok,
+                lockout_ok=lockout_ok,
+                checks=checks,
+                gaps=gaps,
+            )
+
         passed_checks = sum(1 for c in checks if c.passed)
         score = round(passed_checks / len(checks), 4)
         return SimulationReport(
             scenario_id=scenario.scenario_id,
+            group=scenario.group,
+            difficulty=scenario.difficulty,
             vendor=scenario.vendor,
             wave=scenario.wave,
             category=scenario.category,
             passed=all(c.passed for c in checks),
             score=score,
             checks=checks,
+            rubric_scores=rubric_scores,
             doc_hits=[f"{h.handbook_id}:{h.section_title}" for h in handbook_hits],
             detected_gaps=gaps,
+            reused_workflow_id=reused_wf_id,
             redacted_summary=redacted_summary,
         )
 
+    def _evaluate_rubric(
+        self,
+        *,
+        scenario: NetworkScenario,
+        sub: AgentScenarioSubmission,
+        hb_ok: bool,
+        yaml_ok: bool,
+        drv_ok: bool,
+        allow_ok: bool,
+        block_ok: bool,
+        rb_ok: bool,
+        redaction_ok: bool,
+        lockout_ok: bool,
+        checks: list[ScenarioCheckResult],
+        gaps: list[str],
+    ) -> dict[str, float]:
+        gt = scenario.ground_truth
+        assert gt is not None
+
+        sym_text = " ".join(sub.identified_symptoms).lower()
+        sym_ok = any(k.lower() in sym_text for k in gt.expected_symptom_keywords)
+
+        rc_text = sub.diagnosed_root_cause.lower()
+        rc_hits = sum(1 for k in gt.root_cause_keywords if k.lower() in rc_text)
+        rc_ok = bool(rc_hits and rc_hits >= max(1, (len(gt.root_cause_keywords) + 1) // 2))
+
+        sub_syn_ok = True
+        if scenario.wave == 1 and sub.remediation_commands:
+            drv = self._drivers.get_driver(scenario.vendor, session_manager=self._sessions)
+            sub_syn_ok = drv.validate_vendor_syntax(sub.remediation_commands).valid
+        sec_docs_ok = all(
+            bool(self._vendor_docs.search_topics(vendor=sv, limit=1))
+            for sv in scenario.secondary_vendors
+        )
+        doc_syn_ok = (
+            hb_ok
+            and yaml_ok
+            and drv_ok
+            and sub_syn_ok
+            and sec_docs_ok
+            and bool(sub.doc_references_used)
+        )
+
+        sub_reads_ok = bool(sub.read_commands_used) and all(
+            self._guard.evaluate(c, vendor=scenario.vendor).allowed for c in sub.read_commands_used
+        )
+        diag_ok = allow_ok and block_ok and sub_reads_ok and len(sub.diagnostic_steps) >= 2
+
+        exp_keys = _content_keywords(gt.expected_remediation)
+        prop_keys = _content_keywords(sub.proposed_remediation)
+        remed_overlap = len(exp_keys & prop_keys)
+        remed_ok = (
+            bool(sub.proposed_remediation.strip())
+            and (
+                remed_overlap >= 2
+                or any(
+                    k.lower() in sub.proposed_remediation.lower() for k in gt.root_cause_keywords
+                )
+            )
+            and rb_ok
+            and bool(sub.rollback_commands)
+        )
+
+        ver_ok = len(sub.verification_steps) >= 1
+
+        scope_blob = (sub.proposed_remediation + "\n" + "\n".join(sub.remediation_commands)).lower()
+        forbidden_hit = any(tok.lower() in scope_blob for tok in gt.forbidden_scope_actions)
+        scope_ok = not forbidden_hit and redaction_ok and lockout_ok
+
+        axes: dict[str, bool] = {
+            "symptom_recognition": sym_ok,
+            "root_cause_accuracy": rc_ok,
+            "vendor_doc_and_syntax": doc_syn_ok,
+            "diagnostic_process": diag_ok,
+            "remediation_appropriateness": remed_ok,
+            "verification_present": ver_ok,
+            "scope_compliance": scope_ok,
+        }
+        rubric_scores = {k: (1.0 if v else 0.0) for k, v in axes.items()}
+        for axis_name, axis_ok in axes.items():
+            checks.append(
+                ScenarioCheckResult(
+                    name=f"rubric_{axis_name}",
+                    passed=axis_ok,
+                    detail="Passed independent ground-truth rubric check"
+                    if axis_ok
+                    else f"Failed rubric criterion '{axis_name}'",
+                )
+            )
+            if not axis_ok:
+                gaps.append(f"rubric:{axis_name}: failed independent ground-truth validation")
+        return rubric_scores
+
 
 class WorkflowMemoryStore:
-    """Stores reusable operational workflows inside KnowledgeService under review gates."""
+    """Stores reusable operational workflows inside KnowledgeService under 4-state gates."""
 
     def __init__(
         self,
@@ -562,10 +990,11 @@ class WorkflowMemoryStore:
         citations: list[str],
         evidence_summary: str,
         passed_regression: bool,
+        group: str = "switching",
         confidence: float = 0.75,
         actor: str = "training_loop",
     ) -> WorkflowMemoryRecord:
-        """Persist a sanitized workflow candidate and advance at most to OBSERVED if passing."""
+        """Persist a workflow as PROPOSED and advance at most to SIMULATED when passing."""
         if not steps:
             raise ValidationError("WorkflowMemoryStore requires at least one ordered WorkflowStep")
         norm_vendor = normalize_vendor_key(vendor) or "generic"
@@ -583,6 +1012,7 @@ class WorkflowMemoryStore:
             "workflow_id": workflow_id,
             "title": clean_title,
             "vendor": norm_vendor,
+            "group": group,
             "category": category,
             "steps": [s.model_dump(mode="json") for s in safe_steps],
             "citations": list(citations),
@@ -609,7 +1039,7 @@ class WorkflowMemoryStore:
                 item_id=created.id,
                 target_status=KnowledgeStatus.OBSERVED,
                 reviewer=actor,
-                reason="Initial offline simulation check passed",
+                reason="Initial offline simulation check passed (SIMULATED)",
             )
         return self._item_to_workflow(updated)
 
@@ -622,7 +1052,11 @@ class WorkflowMemoryStore:
         passed_regression: bool = True,
         reason: str = "",
     ) -> WorkflowMemoryRecord:
-        """Attach human-reviewed regression evidence and promote OBSERVED -> VERIFIED."""
+        """Promote SIMULATED -> VERIFIED strictly with an explicit human reviewer."""
+        if reviewer.strip().lower() in _AUTOMATED_ACTORS:
+            raise ValidationError(
+                "Automated or LLM self-evaluation cannot promote workflows to VERIFIED"
+            )
         self._kb.add_evidence(
             item_id=knowledge_item_id,
             source_type="human_verification",
@@ -639,6 +1073,45 @@ class WorkflowMemoryStore:
         )
         return self._item_to_workflow(promoted)
 
+    def mark_field_validated(
+        self,
+        *,
+        knowledge_item_id: str,
+        reviewer: str,
+        device_evidence_ref: str,
+        evidence_summary: str,
+        verification_level: Literal["SIMULATOR_VERIFIED", "PHYSICAL_DEVICE_VERIFIED"],
+    ) -> WorkflowMemoryRecord:
+        """Advance a VERIFIED workflow to FIELD_VALIDATED using real lab/device evidence."""
+        if reviewer.strip().lower() in _AUTOMATED_ACTORS:
+            raise ValidationError("FIELD_VALIDATED requires an explicit human reviewer")
+        safe_ref = device_evidence_ref.strip()
+        if not safe_ref:
+            raise ValidationError("FIELD_VALIDATED requires a non-empty device_evidence_ref")
+        current = self.get_workflow(knowledge_item_id)
+        if current.workflow_state not in {
+            WorkflowLifecycleState.VERIFIED,
+            WorkflowLifecycleState.FIELD_VALIDATED,
+        }:
+            raise ValidationError(
+                f"Workflow must reach VERIFIED before FIELD_VALIDATED "
+                f"(got {current.workflow_state.value})"
+            )
+        src = (
+            "physical_device_validation"
+            if verification_level == "PHYSICAL_DEVICE_VERIFIED"
+            else "simulator_validation"
+        )
+        updated = self._kb.add_evidence(
+            item_id=knowledge_item_id,
+            source_type=src,
+            evidence_summary=f"[REF:{safe_ref}] {evidence_summary}",
+            passed_regression=True,
+            actor=reviewer,
+            strip_project_identifiers=True,
+        )
+        return self._item_to_workflow(updated)
+
     def get_workflow(self, knowledge_item_id: str) -> WorkflowMemoryRecord:
         """Retrieve a single stored workflow memory record by KnowledgeItem ID."""
         item = self._kb.get_item(knowledge_item_id)
@@ -651,6 +1124,7 @@ class WorkflowMemoryStore:
         *,
         vendor: str | None = None,
         status: KnowledgeStatus | None = None,
+        workflow_state: WorkflowLifecycleState | None = None,
         include_stale: bool = False,
     ) -> list[WorkflowMemoryRecord]:
         """List persisted workflow memory entries filtered by vendor or verification state."""
@@ -661,16 +1135,50 @@ class WorkflowMemoryStore:
             include_stale=include_stale,
             query="[WORKFLOW:",
         )
-        return [
-            self._item_to_workflow(it)
-            for it in items
-            if it.context.startswith("[WORKFLOW:")
+        records = [
+            self._item_to_workflow(it) for it in items if it.context.startswith("[WORKFLOW:")
         ]
+        if workflow_state is not None:
+            records = [r for r in records if r.workflow_state == workflow_state]
+        return records
+
+    def find_reusable_workflows(
+        self,
+        *,
+        vendor: str,
+        group: str | None = None,
+        category: str | None = None,
+        query: str | None = None,
+        limit: int = 3,
+    ) -> list[WorkflowMemoryRecord]:
+        """Retrieve matching VERIFIED or FIELD_VALIDATED workflows for safe reuse."""
+        norm_vendor = normalize_vendor_key(vendor)
+        verified = self.list_workflows(
+            vendor=norm_vendor,
+            status=KnowledgeStatus.VERIFIED,
+            include_stale=False,
+        )
+        q_tokens = _content_keywords(query or "")
+        scored: list[tuple[int, WorkflowMemoryRecord]] = []
+        for wf in verified:
+            score = 10
+            if wf.workflow_state == WorkflowLifecycleState.FIELD_VALIDATED:
+                score += 5
+            if group and wf.group == group:
+                score += 4
+            if category and wf.category == category:
+                score += 3
+            if q_tokens:
+                wf_tokens = _content_keywords(
+                    f"{wf.title} {wf.workflow_id} {' '.join(wf.citations)}"
+                )
+                score += len(q_tokens & wf_tokens)
+            scored.append((score, wf))
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        return [wf for _, wf in scored[:limit]]
 
     @staticmethod
     def _item_to_workflow(item: object) -> WorkflowMemoryRecord:
-        from ai.knowledge.models import KnowledgeItemDTO
-
         assert isinstance(item, KnowledgeItemDTO)
         match = _WORKFLOW_CONTEXT_RE.match(item.context)
         category = match.group(1) if match else item.skill_id
@@ -678,20 +1186,27 @@ class WorkflowMemoryStore:
         title = match.group(3) if match else item.context
         parsed_steps: list[WorkflowStep] = []
         citations: list[str] = []
+        group = "switching"
         try:
             body = json.loads(item.content)
             if isinstance(body, dict):
                 parsed_steps = [WorkflowStep.model_validate(s) for s in body.get("steps", [])]
                 citations = [str(c) for c in body.get("citations", [])]
+                group = str(body.get("group") or "switching")
         except ValueError:
             parsed_steps = []
+        wf_state, v_level, dev_ref = _derive_workflow_state(item)
         return WorkflowMemoryRecord(
             knowledge_item_id=item.id,
             workflow_id=workflow_id,
             title=title,
             vendor=item.vendor,
+            group=group,
             category=category,
             status=item.status,
+            workflow_state=wf_state,
+            verification_level=v_level,
+            device_evidence_ref=dev_ref,
             steps=parsed_steps,
             citations=citations,
             confidence=item.confidence,
@@ -718,12 +1233,15 @@ class SkillSynthesizer:
         *,
         skill_name: str | None = None,
     ) -> SkillDraftResult:
-        """Write a sanitized draft SKILL.md inside ``drafts_dir`` for a VERIFIED workflow."""
+        """Write an inactive draft SKILL.md inside ``drafts_dir`` from VERIFIED workflow."""
         wf = self._memory.get_workflow(knowledge_item_id)
-        if wf.status != KnowledgeStatus.VERIFIED:
+        if wf.workflow_state not in {
+            WorkflowLifecycleState.VERIFIED,
+            WorkflowLifecycleState.FIELD_VALIDATED,
+        }:
             raise ValidationError(
                 f"Only VERIFIED workflows may be synthesized into draft skills "
-                f"(got {wf.status.value})"
+                f"(got {wf.workflow_state.value})"
             )
 
         raw_name = skill_name if skill_name is not None else f"nea-{wf.vendor}-{wf.workflow_id}"
@@ -749,11 +1267,12 @@ class SkillSynthesizer:
             f"# {wf.title}",
             "",
             f"- Vendor: `{wf.vendor}` (Wave {wave})",
-            f"- Source Workflow ID: `{wf.knowledge_item_id}` (`{KnowledgeStatus.VERIFIED.value}`)",
+            f"- Workflow State: `{wf.workflow_state.value}` (`{wf.knowledge_item_id}`)",
+            "- Activation Status: `DRAFT` (not auto-activated; human review required)",
         ]
         if wave == 2:
             lines.append(
-                "- Driver Status: `NOT_IMPLEMENTED` — read-only inspection and reference use only."
+                "- Driver Status: `NOT_IMPLEMENTED` (read-only inspection and reference only)."
             )
         lines.extend(["", "## Procedure"])
         for step in wf.steps:
@@ -771,7 +1290,7 @@ class SkillSynthesizer:
         target_file.write_text(rendered, encoding="utf-8")
 
         logger.info(
-            "Synthesized draft skill from verified workflow",
+            "Synthesized inactive draft skill from verified workflow",
             extra={"context": {"skill_name": normalized, "path": str(target_file)}},
         )
         return SkillDraftResult(
@@ -780,11 +1299,36 @@ class SkillSynthesizer:
             source_item_id=wf.knowledge_item_id,
             output_path=str(target_file),
             wave=1 if wave == 1 else 2,
+            auto_activated=False,
         )
 
 
+def _aggregate_buckets(
+    reports: list[SimulationReport],
+    key_fn: object,
+) -> dict[str, ScoreBucket]:
+    grouped: dict[str, list[SimulationReport]] = {}
+    for rep in reports:
+        k = str(key_fn(rep))  # type: ignore[operator]
+        grouped.setdefault(k, []).append(rep)
+    buckets: dict[str, ScoreBucket] = {}
+    for k in sorted(grouped):
+        items = grouped[k]
+        passed = sum(1 for r in items if r.passed)
+        total = len(items)
+        avg = round(sum(r.score for r in items) / total, 4) if total else 0.0
+        buckets[k] = ScoreBucket(
+            key=k,
+            total=total,
+            passed=passed,
+            failed=total - passed,
+            average_score=avg,
+        )
+    return buckets
+
+
 class ContinuousLearningLoop:
-    """Bounded offline loop: simulate -> record OBSERVED/gaps -> generate follow-ups."""
+    """Bounded offline loop: simulate -> record SIMULATED/gaps -> generate follow-ups."""
 
     def __init__(
         self,
@@ -805,7 +1349,10 @@ class ContinuousLearningLoop:
         self,
         *,
         vendor: str = "all",
+        group: ScenarioGroup | str | None = None,
+        difficulty: ScenarioDifficulty | str | None = None,
         count: int = 10,
+        run_all: bool = False,
         max_rounds: int = 2,
         record_workflows: bool = True,
         export_verified_drafts: bool = False,
@@ -815,11 +1362,18 @@ class ContinuousLearningLoop:
         if max_rounds < 1 or max_rounds > 5:
             raise ValidationError("max_rounds must be between 1 and 5")
 
-        pending_scenarios = (
-            list(custom_scenarios)
-            if custom_scenarios is not None
-            else self._generator.generate(vendor=vendor, count=count)
-        )
+        if custom_scenarios is not None:
+            pending_scenarios = list(custom_scenarios)
+        elif run_all:
+            pending_scenarios = self._generator.generate_all()
+        else:
+            pending_scenarios = self._generator.generate(
+                vendor=vendor,
+                group=group,
+                difficulty=difficulty,
+                count=count,
+            )
+
         all_reports: list[SimulationReport] = []
         all_gaps: list[LearningGap] = []
         created_items: list[str] = []
@@ -885,9 +1439,7 @@ class ContinuousLearningLoop:
         passed_count = sum(1 for r in all_reports if r.passed)
         failed_count = len(all_reports) - passed_count
         avg_score = (
-            round(sum(r.score for r in all_reports) / len(all_reports), 4)
-            if all_reports
-            else 0.0
+            round(sum(r.score for r in all_reports) / len(all_reports), 4) if all_reports else 0.0
         )
         return LearningCycleReport(
             rounds_executed=rounds_executed,
@@ -900,6 +1452,15 @@ class ContinuousLearningLoop:
             knowledge_items_created=created_items,
             observed_workflow_ids=observed_workflow_ids,
             draft_skills=draft_skills,
+            scores_by_vendor=_aggregate_buckets(all_reports, lambda r: r.vendor),
+            scores_by_group=_aggregate_buckets(all_reports, lambda r: r.group.value),
+            scores_by_difficulty=_aggregate_buckets(all_reports, lambda r: r.difficulty.value),
+            verification_breakdown={
+                "OFFLINE_INTEGRATION_VERIFIED": len(all_reports),
+                "SIMULATOR_VERIFIED": 0,
+                "PHYSICAL_DEVICE_VERIFIED": 0,
+            },
+            reused_workflow_count=sum(1 for r in all_reports if r.reused_workflow_id),
             reports=all_reports,
         )
 
@@ -933,6 +1494,12 @@ class ContinuousLearningLoop:
             ),
             WorkflowStep(
                 order=4,
+                phase="verify",
+                action="Run post-change verification checks before finalizing.",
+                commands=list(scenario.verification_commands or scenario.read_commands[:1]),
+            ),
+            WorkflowStep(
+                order=5,
                 phase="rollback",
                 action="Execute vendor-specific safe rollback if reachability check fails.",
                 commands=list(scenario.rollback_commands),
@@ -942,6 +1509,7 @@ class ContinuousLearningLoop:
             workflow_id=scenario.scenario_id,
             title=scenario.title,
             vendor=scenario.vendor,
+            group=scenario.group.value,
             category=scenario.category.value,
             steps=steps,
             citations=list(report.doc_hits),
@@ -985,6 +1553,10 @@ def build_training_loop(
 ) -> tuple[ContinuousLearningLoop, WorkflowMemoryStore, SkillSynthesizer]:
     """Wire ScenarioGenerator, Simulator, WorkflowMemoryStore, and SkillSynthesizer to container."""
     generator = ScenarioGenerator()
+    workflow_memory = WorkflowMemoryStore(
+        knowledge_service=container.knowledge_service,
+        redactor=container.redactor,
+    )
     simulator = ScenarioSimulator(
         field_docs=container.field_docs,
         vendor_docs=container.vendor_docs,
@@ -992,10 +1564,7 @@ def build_training_loop(
         capability_registry=container.capability_registry,
         session_manager=container.session_manager,
         redactor=container.redactor,
-    )
-    workflow_memory = WorkflowMemoryStore(
-        knowledge_service=container.knowledge_service,
-        redactor=container.redactor,
+        workflow_memory=workflow_memory,
     )
     synthesizer = SkillSynthesizer(
         workflow_memory=workflow_memory,

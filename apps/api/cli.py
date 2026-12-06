@@ -62,7 +62,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--seed-vendor-docs",
         action="store_true",
-        help="Sequentially and idempotently ingest all 8 curated vendor CLI packs into KnowledgeDB",
+        help="Sequentially and idempotently ingest all 10 vendor CLI packs into KnowledgeDB",
     )
     parser.add_argument(
         "--vendor",
@@ -191,7 +191,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run offline scenario simulation and bounded learning cycle",
     )
     p_train.add_argument("--vendor", default="all", help="Vendor key or 'all'")
+    p_train.add_argument("--group", default=None, help="Scenario group filter")
+    p_train.add_argument("--difficulty", default=None, help="Difficulty filter (easy/medium/hard)")
     p_train.add_argument("--count", type=int, default=10, help="Scenarios to run (1-100)")
+    p_train.add_argument("--all", action="store_true", dest="run_all", help="Run all 47 scenarios")
     p_train.add_argument("--max-rounds", type=int, default=2, help="Learning rounds (1-5)")
     p_train.add_argument(
         "--export-drafts",
@@ -637,7 +640,10 @@ def _handle_train_cli(args: argparse.Namespace, container: AppContainer) -> int:
     loop, _, _ = build_training_loop(container)
     report = loop.run_cycle(
         vendor=args.vendor,
+        group=args.group,
+        difficulty=args.difficulty,
         count=args.count,
+        run_all=args.run_all,
         max_rounds=args.max_rounds,
         record_workflows=not args.no_record,
         export_verified_drafts=args.export_drafts,
@@ -653,13 +659,37 @@ def _handle_train_cli(args: argparse.Namespace, container: AppContainer) -> int:
             )
         )
         table.add_column("Scenario")
+        table.add_column("Group")
+        table.add_column("Diff")
         table.add_column("Vendor")
-        table.add_column("Wave")
         table.add_column("Passed")
         table.add_column("Score")
         for r in report.reports:
-            table.add_row(r.scenario_id, r.vendor, str(r.wave), str(r.passed), str(r.score))
+            table.add_row(
+                r.scenario_id,
+                r.group.value,
+                r.difficulty.value,
+                r.vendor,
+                str(r.passed),
+                str(r.score),
+            )
         console.print(table)
+        vb = report.verification_breakdown
+        console.print(
+            "Verification: "
+            f"OFFLINE_INTEGRATION_VERIFIED={vb.get('OFFLINE_INTEGRATION_VERIFIED', 0)}, "
+            f"SIMULATOR_VERIFIED={vb.get('SIMULATOR_VERIFIED', 0)}, "
+            f"PHYSICAL_DEVICE_VERIFIED={vb.get('PHYSICAL_DEVICE_VERIFIED', 0)}"
+        )
+        for label, buckets in (
+            ("By Group", report.scores_by_group),
+            ("By Vendor", report.scores_by_vendor),
+            ("By Difficulty", report.scores_by_difficulty),
+        ):
+            summary_items = [
+                f"{k}={b.passed}/{b.total}({b.average_score})" for k, b in buckets.items()
+            ]
+            console.print(f"{label}: " + ", ".join(summary_items))
     return 0 if report.failed_count == 0 else 2
 
 

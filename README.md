@@ -33,8 +33,9 @@ Từ bản thiết kế hoặc sơ đồ IP/VLAN/PoE Camera/NVR, AI sinh từng 
 .venv\Scripts\nea.exe ports
 .venv\Scripts\nea.exe triage --com COM3
 
-# 3. Đẩy kế hoạch nhiều tầng offline hoặc mở Web GUI khi cần
+# 3. Đẩy kế hoạch nhiều tầng offline, mô phỏng 47 kịch bản hoặc mở Web GUI khi cần
 .venv\Scripts\nea.exe deploy --plan examples/multi_floor_camera/manifest.yaml --dry-run
+.venv\Scripts\nea.exe train --all --no-record
 .venv\Scripts\nea.exe ui
 ```
 

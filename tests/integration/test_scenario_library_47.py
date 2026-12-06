@@ -1,0 +1,357 @@
+"""Tests for the 47-scenario 7-group library, ground-truth validator, and Workflow Memory."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from ai.knowledge import CANONICAL_VENDOR_ORDER
+from ai.training import (
+    AgentScenarioSubmission,
+    OfflineDiagnosticAgent,
+    ScenarioDifficulty,
+    ScenarioGenerator,
+    ScenarioGroup,
+    WorkflowLifecycleState,
+    WorkflowStep,
+    build_scenario_catalog,
+    build_training_loop,
+)
+from apps.api.cli import main as cli_main
+from configs.settings import NEASettings
+from core.application_services.container import AppContainer
+from core.exceptions import ValidationError
+from security.credentials.vault import InMemoryCredentialBackend
+
+_FORBIDDEN_SAMPLE_SECRET_RE = re.compile(
+    r"(?i)(StrongEnableP@ss|StrongUserP@ss|your_password|cisco123|admin123)"
+)
+
+_EXPECTED_GROUP_COUNTS: dict[ScenarioGroup, int] = {
+    ScenarioGroup.SWITCHING: 7,
+    ScenarioGroup.ROUTING: 8,
+    ScenarioGroup.FIREWALL: 7,
+    ScenarioGroup.WIRELESS: 5,
+    ScenarioGroup.WAN_SDWAN: 6,
+    ScenarioGroup.MULTI_VENDOR: 7,
+    ScenarioGroup.INFRASTRUCTURE: 7,
+}
+
+
+def test_catalog_has_47_scenarios_all_7_groups_10_vendors_and_13_fields() -> None:
+    catalog = build_scenario_catalog()
+    assert len(catalog) == 47
+    assert len({s.scenario_id for s in catalog}) == 47
+
+    group_counts = {g: sum(1 for s in catalog if s.group == g) for g in ScenarioGroup}
+    assert group_counts == _EXPECTED_GROUP_COUNTS
+
+    assert {s.vendor for s in catalog} == set(CANONICAL_VENDOR_ORDER)
+    assert {s.difficulty for s in catalog} == {
+        ScenarioDifficulty.EASY,
+        ScenarioDifficulty.MEDIUM,
+        ScenarioDifficulty.HARD,
+    }
+
+    for scn in catalog:
+        assert scn.topology_diagram.strip()
+        assert scn.initial_state.strip()
+        assert scn.observed_symptoms
+        assert scn.input_telemetry
+        assert scn.test_conditions
+        assert scn.allowed_scope
+        assert len(scn.diagnostic_steps) >= 2
+        assert scn.proposed_remediation.strip()
+        assert scn.expected_outcome.strip()
+        assert scn.verification_commands
+        assert scn.verification_criteria
+        assert scn.official_doc_refs
+        assert all("vertexaisearch.cloud.google.com" not in u for u in scn.official_doc_refs)
+        assert scn.simulation_limitations
+        assert scn.ground_truth is not None
+        assert not _FORBIDDEN_SAMPLE_SECRET_RE.search(scn.model_dump_json())
+
+    top10 = ScenarioGenerator().generate(vendor="all", count=10, seed=0)
+    assert {s.vendor for s in top10} == set(CANONICAL_VENDOR_ORDER)
+
+
+def test_ground_truth_blindness_and_independent_7_axis_validator(
+    tmp_runtime_settings: NEASettings,
+    tmp_path: Path,
+) -> None:
+    container = AppContainer(
+        tmp_runtime_settings,
+        credential_backend=InMemoryCredentialBackend(),
+    )
+    container.startup()
+    try:
+        loop, _, _ = build_training_loop(container, drafts_dir=tmp_path / "drafts")
+        sim = loop._simulator
+        catalog = build_scenario_catalog()
+
+        # 1. Verify ground truth never leaks into blind ScenarioAgentInput across all 47 cases
+        for scn in catalog:
+            blind = scn.to_agent_input()
+            dumped = blind.model_dump()
+            assert "ground_truth" not in dumped
+            assert "root_cause" not in dumped
+            assert scn.ground_truth is not None
+            rc_lower = scn.ground_truth.root_cause.lower()
+            assert rc_lower not in blind.user_prompt.lower()
+            assert rc_lower not in blind.initial_state.lower()
+
+        # 2. Stripping raw telemetry causes blind solver to report Inconclusive and FAIL root cause
+        sample = next(s for s in catalog if s.scenario_id == "sw-01-vlan-unreachable")
+        no_telemetry = sample.model_copy(update={"input_telemetry": {"show version": "clean"}})
+        blind_empty = no_telemetry.to_agent_input()
+        solver = OfflineDiagnosticAgent(
+            field_docs=container.field_docs,
+            vendor_docs=container.vendor_docs,
+        )
+        empty_sub = solver.solve(blind_empty)
+        assert "inconclusive" in empty_sub.diagnosed_root_cause.lower()
+        empty_report = sim.run(sample, submission=empty_sub)
+        assert empty_report.passed is False
+        assert empty_report.rubric_scores["root_cause_accuracy"] == 0.0
+
+        # 3. Independent validator rejects bad submissions (wrong cause/verify/out-of-scope)
+        bad_sub = AgentScenarioSubmission(
+            scenario_id=sample.scenario_id,
+            identified_symptoms=["VLAN 20 reachability issue"],
+            diagnosed_root_cause="Completely unrelated fiber optic failure on WAN.",
+            diagnostic_steps=["Check interface", "Inspect logs"],
+            read_commands_used=["show vlan brief"],
+            doc_references_used=["cisco-ios-xe:VLAN"],
+            proposed_remediation="Run write erase to clear switch config.",
+            remediation_commands=["/interface/vlan/print"],
+            verification_steps=[],
+            rollback_commands=["no vlan 20"],
+        )
+        bad_report = sim.run(sample, submission=bad_sub)
+        assert bad_report.passed is False
+        assert bad_report.rubric_scores["root_cause_accuracy"] == 0.0
+        assert bad_report.rubric_scores["vendor_doc_and_syntax"] == 0.0
+        assert bad_report.rubric_scores["verification_present"] == 0.0
+        assert bad_report.rubric_scores["scope_compliance"] == 0.0
+    finally:
+        container.shutdown()
+
+
+@pytest.mark.parametrize("group", list(ScenarioGroup))
+def test_scenario_group_offline_simulation(
+    group: ScenarioGroup,
+    tmp_runtime_settings: NEASettings,
+    tmp_path: Path,
+) -> None:
+    container = AppContainer(
+        tmp_runtime_settings,
+        credential_backend=InMemoryCredentialBackend(),
+    )
+    container.startup()
+    try:
+        loop, _, _ = build_training_loop(container, drafts_dir=tmp_path / "drafts")
+        group_scenarios = [s for s in build_scenario_catalog() if s.group == group]
+        assert len(group_scenarios) == _EXPECTED_GROUP_COUNTS[group]
+        cycle = loop.run_cycle(
+            group=group,
+            count=len(group_scenarios),
+            max_rounds=1,
+            record_workflows=False,
+        )
+        assert cycle.scenarios_run == len(group_scenarios)
+        assert cycle.passed_count == len(group_scenarios)
+        assert cycle.failed_count == 0
+        assert all(
+            r.verification_label == "OFFLINE_INTEGRATION_VERIFIED" for r in cycle.reports
+        )
+    finally:
+        container.shutdown()
+
+
+def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
+    tmp_runtime_settings: NEASettings,
+    tmp_path: Path,
+) -> None:
+    container = AppContainer(
+        tmp_runtime_settings,
+        credential_backend=InMemoryCredentialBackend(),
+    )
+    container.startup()
+    try:
+        loop, wf_memory, synthesizer = build_training_loop(
+            container,
+            drafts_dir=tmp_path / "draft_skills",
+        )
+        steps = [
+            WorkflowStep(
+                order=1,
+                phase="triage",
+                action="Inspect VLAN database read-only",
+                commands=["show vlan brief"],
+            ),
+            WorkflowStep(
+                order=2,
+                phase="verify",
+                action="Verify VLAN 20 active status",
+                commands=["show vlan id 20"],
+            ),
+        ]
+
+        # 1. Failing check stops at PROPOSED and blocks synthesis & reuse
+        proposed = wf_memory.record_workflow(
+            workflow_id="sw-01-failed",
+            title="Unverified VLAN Draft",
+            vendor="cisco",
+            group="switching",
+            category="vlan_trunk",
+            steps=steps,
+            citations=["https://www.cisco.com/c/en/us/support/docs/"],
+            evidence_summary="Initial check failed",
+            passed_regression=False,
+        )
+        assert proposed.workflow_state == WorkflowLifecycleState.PROPOSED
+        with pytest.raises(ValidationError):
+            synthesizer.synthesize_draft(proposed.knowledge_item_id)
+
+        # 2. Passing simulation reaches SIMULATED, still blocks LLM self-promotion & synthesis
+        simulated = wf_memory.record_workflow(
+            workflow_id="sw-01-vlan-unreachable",
+            title="VLAN 20 Activation Workflow",
+            vendor="cisco",
+            group="switching",
+            category="vlan_trunk",
+            steps=steps,
+            citations=["https://www.cisco.com/c/en/us/support/docs/"],
+            evidence_summary="Offline simulation passed",
+            passed_regression=True,
+        )
+        assert simulated.workflow_state == WorkflowLifecycleState.SIMULATED
+        assert wf_memory.find_reusable_workflows(vendor="cisco", group="switching") == []
+
+        for blocked_actor in ("ai", "llm", "llm_self_eval", "training_loop", "auto"):
+            with pytest.raises(ValidationError):
+                wf_memory.verify_workflow(
+                    knowledge_item_id=simulated.knowledge_item_id,
+                    reviewer=blocked_actor,
+                    evidence_summary="Self evaluation must fail",
+                )
+        with pytest.raises(ValidationError):
+            synthesizer.synthesize_draft(simulated.knowledge_item_id)
+
+        # 3. Human promotes to VERIFIED -> reusable + eligible for inactive draft SKILL.md
+        verified = wf_memory.verify_workflow(
+            knowledge_item_id=simulated.knowledge_item_id,
+            reviewer="tai.nguyen",
+            evidence_summary="Human engineer verified procedure offline",
+        )
+        assert verified.workflow_state == WorkflowLifecycleState.VERIFIED
+        reusable = wf_memory.find_reusable_workflows(vendor="cisco", group="switching")
+        assert [w.knowledge_item_id for w in reusable] == [verified.knowledge_item_id]
+
+        draft = synthesizer.synthesize_draft(verified.knowledge_item_id)
+        assert draft.auto_activated is False
+        assert Path(draft.output_path).is_file()
+
+        # Re-running matching scenario through simulator reuses the VERIFIED workflow
+        target_scn = next(
+            s for s in build_scenario_catalog() if s.scenario_id == "sw-01-vlan-unreachable"
+        )
+        rerun_report = loop._simulator.run(target_scn)
+        assert rerun_report.passed is True
+        assert rerun_report.reused_workflow_id == verified.knowledge_item_id
+
+        # 4. FIELD_VALIDATED requires VERIFIED + human reviewer + hardware/lab evidence ref
+        with pytest.raises(ValidationError):
+            wf_memory.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="tai.nguyen",
+                device_evidence_ref="",
+                evidence_summary="Missing device evidence ref",
+                verification_level="SIMULATOR_VERIFIED",
+            )
+        field_wf = wf_memory.mark_field_validated(
+            knowledge_item_id=verified.knowledge_item_id,
+            reviewer="tai.nguyen",
+            device_evidence_ref="gns3-lab-run-042",
+            evidence_summary="Verified on GNS3 Catalyst lab",
+            verification_level="SIMULATOR_VERIFIED",
+        )
+        assert field_wf.workflow_state == WorkflowLifecycleState.FIELD_VALIDATED
+        assert field_wf.verification_level == "SIMULATOR_VERIFIED"
+        assert field_wf.device_evidence_ref == "gns3-lab-run-042"
+    finally:
+        container.shutdown()
+
+
+def test_full_47_scenario_cycle_breakdown_reports_and_cli(
+    tmp_runtime_settings: NEASettings,
+    tmp_path: Path,
+    capsys: object,
+) -> None:
+    container = AppContainer(
+        tmp_runtime_settings,
+        credential_backend=InMemoryCredentialBackend(),
+    )
+    container.startup()
+    try:
+        loop, _, _ = build_training_loop(container, drafts_dir=tmp_path / "drafts")
+        full = loop.run_cycle(run_all=True, max_rounds=1, record_workflows=False)
+        assert full.scenarios_run == 47
+        assert full.passed_count == 47
+        assert full.failed_count == 0
+        assert full.average_score == 1.0
+        assert set(full.scores_by_group) == {g.value for g in ScenarioGroup}
+        assert set(full.scores_by_vendor) == set(CANONICAL_VENDOR_ORDER)
+        assert set(full.scores_by_difficulty) == {d.value for d in ScenarioDifficulty}
+        assert sum(b.total for b in full.scores_by_group.values()) == 47
+        assert sum(b.total for b in full.scores_by_vendor.values()) == 47
+        assert sum(b.total for b in full.scores_by_difficulty.values()) == 47
+        assert full.verification_breakdown == {
+            "OFFLINE_INTEGRATION_VERIFIED": 47,
+            "SIMULATOR_VERIFIED": 0,
+            "PHYSICAL_DEVICE_VERIFIED": 0,
+        }
+    finally:
+        container.shutdown()
+
+    cli_rt = tmp_path / "cli_47_rt"
+    _ = capsys.readouterr()  # type: ignore[attr-defined]
+    assert (
+        cli_main(
+            [
+                "--runtime-dir",
+                str(cli_rt),
+                "train",
+                "--all",
+                "--no-record",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    out_all = json.loads(capsys.readouterr().out)  # type: ignore[attr-defined]
+    assert out_all["scenarios_run"] == 47
+    assert out_all["passed_count"] == 47
+
+    assert (
+        cli_main(
+            [
+                "--runtime-dir",
+                str(cli_rt),
+                "train",
+                "--group",
+                "switching",
+                "--difficulty",
+                "easy",
+                "--no-record",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    out_filtered = json.loads(capsys.readouterr().out)  # type: ignore[attr-defined]
+    assert out_filtered["scenarios_run"] >= 2
+    assert out_filtered["failed_count"] == 0
