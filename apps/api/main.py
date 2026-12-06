@@ -1,0 +1,232 @@
+"""FastAPI local runtime server serving NEA Core Engine over /api/v1/*."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from apps.api.schemas import (
+    AuditRecordResponse,
+    CreateWorkflowRequest,
+    HealthResponse,
+    ImportProjectRequest,
+    SkillSummaryResponse,
+    TransitionWorkflowRequest,
+)
+from configs.settings import NEASettings, load_settings
+from core.application_services import CreateProjectRequest, ProjectSummaryDTO
+from core.application_services.container import AppContainer
+from core.exceptions import (
+    AuthorizationError,
+    ConflictError,
+    NEAError,
+    NotFoundError,
+    ValidationError,
+)
+from core.workflow import WorkflowDetailDTO, WorkflowEventDTO
+
+
+def _register_exception_handlers(app: FastAPI) -> None:
+    status_map: dict[type[NEAError], int] = {
+        NotFoundError: 404,
+        ConflictError: 409,
+        ValidationError: 422,
+        AuthorizationError: 403,
+    }
+
+    @app.exception_handler(NEAError)
+    async def _nea_error_handler(_request: Request, exc: NEAError) -> JSONResponse:
+        status_code = 500
+        for err_type, code in status_map.items():
+            if isinstance(exc, err_type):
+                status_code = code
+                break
+        return JSONResponse(status_code=status_code, content=exc.to_dict())
+
+
+def create_app(
+    settings: NEASettings | None = None,
+    container: AppContainer | None = None,
+) -> FastAPI:
+    """Create the FastAPI application wired strictly to ``AppContainer``."""
+    resolved_settings = settings or load_settings()
+    resolved_container = container or AppContainer(resolved_settings)
+
+    @asynccontextmanager
+    async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        resolved_container.startup()
+        try:
+            yield
+        finally:
+            resolved_container.shutdown()
+
+    app = FastAPI(
+        title="Network Engineer Agent (NEA) Local API",
+        version="0.1.0",
+        lifespan=_lifespan,
+    )
+    app.state.container = resolved_container
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://127.0.0.1:5173",
+            "http://localhost:5173",
+            "http://127.0.0.1:8765",
+            "http://localhost:8765",
+        ],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Content-Type", "Authorization", "X-Correlation-Id"],
+    )
+    _register_exception_handlers(app)
+
+    @app.get("/api/v1/health", response_model=HealthResponse)
+    def get_health() -> HealthResponse:
+        return HealthResponse(
+            status="ok",
+            environment=resolved_container.settings.env,
+            database_ready=True,
+            registered_skills=len(resolved_container.skill_registry.list_all()),
+            recovered_workflows=len(resolved_container.recovered_workflows),
+        )
+
+    @app.get("/api/v1/projects", response_model=list[ProjectSummaryDTO])
+    def list_projects(include_archived: bool = False) -> list[ProjectSummaryDTO]:
+        return resolved_container.project_service.list_projects(
+            include_archived=include_archived
+        )
+
+    @app.post("/api/v1/projects", response_model=ProjectSummaryDTO, status_code=201)
+    def create_project(payload: CreateProjectRequest) -> ProjectSummaryDTO:
+        return resolved_container.project_service.create_project(payload)
+
+    @app.get("/api/v1/projects/{project_id}", response_model=ProjectSummaryDTO)
+    def get_project(project_id: str) -> ProjectSummaryDTO:
+        return resolved_container.project_service.get_project(project_id)
+
+    @app.post("/api/v1/projects/{project_id}/archive", response_model=ProjectSummaryDTO)
+    def archive_project(project_id: str) -> ProjectSummaryDTO:
+        return resolved_container.project_service.archive_project(project_id)
+
+    @app.post("/api/v1/projects/{project_id}/unarchive", response_model=ProjectSummaryDTO)
+    def unarchive_project(project_id: str) -> ProjectSummaryDTO:
+        return resolved_container.project_service.unarchive_project(project_id)
+
+    @app.get("/api/v1/projects/{project_id}/export")
+    def export_project(project_id: str) -> dict[str, Any]:
+        return resolved_container.project_service.export_project_bundle(project_id)
+
+    @app.post("/api/v1/projects/import", response_model=ProjectSummaryDTO, status_code=201)
+    def import_project(payload: ImportProjectRequest) -> ProjectSummaryDTO:
+        return resolved_container.project_service.import_project_bundle(
+            payload.bundle,
+            name_override=payload.name_override,
+        )
+
+    @app.get(
+        "/api/v1/projects/{project_id}/workflows",
+        response_model=list[WorkflowDetailDTO],
+    )
+    def list_project_workflows(project_id: str) -> list[WorkflowDetailDTO]:
+        return resolved_container.workflow_service.list_project_workflows(project_id)
+
+    @app.post(
+        "/api/v1/projects/{project_id}/workflows",
+        response_model=WorkflowDetailDTO,
+        status_code=201,
+    )
+    def create_workflow(
+        project_id: str,
+        payload: CreateWorkflowRequest,
+    ) -> WorkflowDetailDTO:
+        return resolved_container.workflow_service.create_workflow(
+            project_id=project_id,
+            workflow_type=payload.workflow_type,
+            current_stage=payload.current_stage,
+            checkpoint=payload.checkpoint,
+        )
+
+    @app.get("/api/v1/workflows/{workflow_id}", response_model=WorkflowDetailDTO)
+    def get_workflow(workflow_id: str) -> WorkflowDetailDTO:
+        return resolved_container.workflow_service.get_workflow(workflow_id)
+
+    @app.post(
+        "/api/v1/workflows/{workflow_id}/transition",
+        response_model=WorkflowDetailDTO,
+    )
+    def transition_workflow(
+        workflow_id: str,
+        payload: TransitionWorkflowRequest,
+    ) -> WorkflowDetailDTO:
+        return resolved_container.workflow_service.transition_workflow(
+            workflow_id=workflow_id,
+            target_status=payload.target_status,
+            current_stage=payload.current_stage,
+            checkpoint_patch=payload.checkpoint_patch,
+            reason=payload.reason,
+        )
+
+    @app.get("/api/v1/workflows/{workflow_id}/events", response_model=list[WorkflowEventDTO])
+    def list_workflow_events(workflow_id: str) -> list[WorkflowEventDTO]:
+        return resolved_container.workflow_service.list_events(workflow_id)
+
+    @app.get("/api/v1/skills", response_model=list[SkillSummaryResponse])
+    def list_skills() -> list[SkillSummaryResponse]:
+        return [
+            SkillSummaryResponse(
+                id=skill.id,
+                version=skill.version,
+                name=skill.name,
+                display_name=skill.display_name,
+                category=skill.category,
+                default_mode=skill.permission_level.default_mode,
+                allow_configuration_changes=skill.permission_level.allow_configuration_changes,
+                max_approval_tier=skill.permission_level.max_approval_tier.value,
+                workflow_definition=skill.workflow_definition,
+                wave_1_vendors=skill.supported_device_matrix.wave_1,
+                wave_2_vendors=skill.supported_device_matrix.wave_2,
+            )
+            for skill in resolved_container.skill_registry.list_all()
+        ]
+
+    @app.get("/api/v1/projects/{project_id}/audit", response_model=list[AuditRecordResponse])
+    def list_project_audit(project_id: str, limit: int = 100) -> list[AuditRecordResponse]:
+        resolved_container.project_service.get_project(project_id)
+        entries = resolved_container.audit_service.list_by_project(project_id, limit=limit)
+        return [
+            AuditRecordResponse(
+                id=entry.id,
+                project_id=entry.project_id,
+                correlation_id=entry.correlation_id,
+                actor=entry.actor,
+                action=entry.action,
+                resource_type=entry.resource_type,
+                resource_id=entry.resource_id,
+                outcome=entry.outcome,
+                details=entry.details,
+                created_at=entry.created_at,
+            )
+            for entry in entries
+        ]
+
+    dist_dir: Path = resolved_container.project_root / "apps" / "desktop" / "dist"
+    assets_dir = dist_dir / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="nea-assets")
+
+    index_file = dist_dir / "index.html"
+    if index_file.is_file():
+
+        @app.get("/", include_in_schema=False)
+        def serve_spa_index() -> FileResponse:
+            return FileResponse(index_file)
+
+    return app

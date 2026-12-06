@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from configs.settings import NEASettings
-from core.application_services import AppContainer, CreateProjectRequest
+from core.application_services import CreateProjectRequest
+from core.application_services.container import AppContainer
 from core.exceptions import ConflictError, NotFoundError, ValidationError
 from core.workflow import WorkflowStatus
 from security.credentials.vault import InMemoryCredentialBackend

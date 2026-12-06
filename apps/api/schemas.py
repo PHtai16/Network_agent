@@ -1,0 +1,75 @@
+"""Pydantic v2 HTTP schemas for NEA REST API v1."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from core.workflow import WorkflowStatus
+
+
+class HealthResponse(BaseModel):
+    """Health check projection reporting runtime status and recovered workflows."""
+
+    status: str
+    environment: str
+    database_ready: bool
+    registered_skills: int
+    recovered_workflows: int
+
+
+class CreateWorkflowRequest(BaseModel):
+    """Request payload to start a durable workflow inside a project."""
+
+    workflow_type: str = Field(min_length=2, max_length=128)
+    current_stage: str = Field(default="initialized", min_length=1, max_length=128)
+    checkpoint: dict[str, Any] = Field(default_factory=dict)
+
+
+class TransitionWorkflowRequest(BaseModel):
+    """Request payload to transition an existing workflow state."""
+
+    target_status: WorkflowStatus
+    current_stage: str | None = Field(default=None, max_length=128)
+    checkpoint_patch: dict[str, Any] = Field(default_factory=dict)
+    reason: str = Field(default="", max_length=500)
+
+
+class ImportProjectRequest(BaseModel):
+    """Request payload to import a previously exported NEA project bundle."""
+
+    bundle: dict[str, Any]
+    name_override: str | None = Field(default=None, max_length=200)
+
+
+class SkillSummaryResponse(BaseModel):
+    """Summary of a registered Skill Manifest exposed to GUI and API clients."""
+
+    id: str
+    version: str
+    name: str
+    display_name: str
+    category: str
+    default_mode: str
+    allow_configuration_changes: bool
+    max_approval_tier: str
+    workflow_definition: str
+    wave_1_vendors: list[str]
+    wave_2_vendors: list[str]
+
+
+class AuditRecordResponse(BaseModel):
+    """Safe audit entry returned by the REST API."""
+
+    id: str
+    project_id: str | None = None
+    correlation_id: str
+    actor: str
+    action: str
+    resource_type: str
+    resource_id: str
+    outcome: str
+    details: dict[str, Any]
+    created_at: datetime
