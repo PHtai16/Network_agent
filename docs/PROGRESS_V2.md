@@ -18,8 +18,8 @@ Tài liệu này theo dõi quá trình chuyển đổi Network Engineer Agent sa
 
 | Giai đoạn | Hạng mục | Trạng thái | Nhãn nghiệm thu | Commit |
 | :--- | :--- | :--- | :--- | :--- |
-| `V2.0` | Đồng bộ `PROGRESS_V2.md`, `README.md`, `AGENTS.md`, `GEMINI.md` và Playbook | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (V2.0) |
-| `V2.1` | Cài đặt `netmiko`, `paramiko`, `ncclient`, `rich` trong `.venv` và cập nhật `pyproject.toml` | `PENDING` | `NOT_IMPLEMENTED` | `-` |
+| `V2.0` | Đồng bộ `PROGRESS_V2.md`, `README.md`, `AGENTS.md`, `GEMINI.md` và Playbook | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `1c18fde` |
+| `V2.1` | Cài đặt `netmiko` 4.8.0, `paramiko` 5.1.0, `ncclient` 0.7.2, `rich` 15.0.0 trong `.venv` và cập nhật `pyproject.toml` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (V2.1) |
 | `V2.2` | Read-Only Command Guard, nâng cấp Serial/SSH, SSH Jump và `FieldDeviceInventory` | `PENDING` | `NOT_IMPLEMENTED` | `-` |
 | `V2.3` | Bộ 9 sổ tay hãng tại `references/vendors/`, `INDEX.yaml`, ghi chú thực địa và `FieldDocStore` | `PENDING` | `NOT_IMPLEMENTED` | `-` |
 | `V2.4` | `AntiLockoutAnalyzer`, `ConfigurationEngine` động, `FieldOperationsService` DAG và Field MCP Server | `PENDING` | `NOT_IMPLEMENTED` | `-` |
