@@ -14,3 +14,14 @@
    - [docs/PROGRESS.md](docs/PROGRESS.md)
 4. Tệp này là điểm vào điều hướng dành cho Antigravity và không tạo một bộ quy tắc độc lập trùng lặp với [AGENTS.md](AGENTS.md). Nếu phát hiện bất kỳ mâu thuẫn nào giữa hướng dẫn bổ sung với quy tắc gốc trong [AGENTS.md](AGENTS.md), luôn ưu tiên quy tắc gốc và báo cáo rõ cho người dùng trước khi thực thi.
 5. Không tự ý thay đổi cấu hình global trên máy người dùng.
+
+## Chính sách Git mặc định - Autonomous Main-Branch Git Workflow
+
+Luồng làm việc chuẩn áp dụng chung cho mọi Coding Agent trong repository này:
+
+`Task -> Implement -> Test -> Review Diff -> Security Check -> Commit -> Push -> Verify Remote -> Report`
+
+- Nhánh `main` là nhánh làm việc chính thức; mọi task và tiểu phase thông thường thực hiện trực tiếp trên `main`, không tự tạo nhánh mới và không yêu cầu Pull Request hay merge thủ công.
+- Sau khi hoàn thành task hoặc tiểu phase và kiểm thử đạt yêu cầu, Agent tự động kiểm tra diff, kiểm tra secrets, stage đúng phạm vi, commit theo Conventional Commits và chạy `git push origin main` mà không cần hỏi lại người dùng.
+- Sau khi push, phải đối chiếu SHA local với `origin/main` để xác nhận commit đã lên GitHub trước khi báo cáo.
+- Tuyệt đối không force push, không rewrite lịch sử, không tự xóa nhánh local hoặc remote và dừng đẩy ngay khi test thất bại, có conflict hoặc phát hiện dữ liệu nhạy cảm theo chi tiết tại Mục 9 của [AGENTS.md](AGENTS.md).

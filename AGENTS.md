@@ -204,58 +204,79 @@ Nếu phát hiện khả năng secrets đã bị commit vào kho Git, phải l�
 
 ---
 
-## 9. Quy tắc Git và Autonomous Git Workflow
+## 9. Quy tắc Git - Autonomous Main-Branch Git Workflow
 
-NEA áp dụng cơ chế **Autonomous Git Workflow**: sau khi hoàn thành công việc và vượt qua các kiểm thử bắt buộc, Agent chủ động kiểm tra Git, tạo nhánh làm việc, stage, commit và push nhánh công việc lên GitHub mà không cần hỏi lại người dùng mỗi lần, nhưng phải tuân thủ nghiêm các điều kiện bảo vệ nhánh `main` và bảo mật dữ liệu.
+NEA áp dụng cơ chế **Autonomous Main-Branch Git Workflow** theo chuẩn:
 
-### 9.1. Bảng phân quyền Autonomous Git Workflow
+`Task -> Implement -> Test -> Review Diff -> Security Check -> Commit -> Push -> Verify Remote -> Report`
 
-| Hành động | Quyền của Agent |
-| :--- | :--- |
-| Kiểm tra Git, `git diff`, `git log` | Tự động |
-| Tạo hoặc chuyển nhánh `feature/*`, `fix/*`, `docs/*` | Tự động theo quy tắc |
-| Stage thay đổi | Tự động, đúng phạm vi task |
-| Commit | Tự động khi kiểm thử đạt |
-| Push nhánh công việc | Tự động |
-| Push `main` | Chỉ khi đủ điều kiện bảo vệ và được phép |
-| Merge vào `main` | Theo chính sách bảo vệ nhánh |
-| Force push | Cấm mặc định |
-| Xóa branch remote | Phải xin phép |
-| Đẩy secrets hoặc dữ liệu nhạy cảm | Cấm tuyệt đối |
+Mọi thay đổi sau khi hoàn thành task hoặc tiểu phase và đạt kiểm thử đều được Agent tự động commit và đẩy trực tiếp lên nhánh `main` trên GitHub mà không cần hỏi xác nhận từng lần và không yêu cầu tạo Pull Request hay merge thủ công.
 
-### 9.2. Quy trình Git tự động 9 bước
+### 9.1. Chính sách Branch
+- `main` là nhánh làm việc chính thức của dự án.
+- Các task và tiểu phase thông thường thực hiện trực tiếp trên `main`.
+- Không tự tạo nhánh `feature/*`, `fix/*`, `docs/*` cho công việc thông thường và không yêu cầu quy trình Pull Request hay merge thủ công.
+- Không tự chuyển sang nhánh khác ngoài `main` và tuyệt đối không tự xóa nhánh local hoặc remote.
+- Chỉ tạo hoặc dùng nhánh riêng khi người dùng yêu cầu rõ ràng hoặc có tình huống kỹ thuật đặc biệt cần cô lập.
 
-1. Kiểm tra branch hiện tại và trạng thái working tree.
-2. Tạo branch `feature/*`, `fix/*` hoặc `docs/*` phù hợp với nội dung công việc.
-3. Thực hiện công việc trong đúng phạm vi được giao.
-4. Chạy test phù hợp và tự sửa lỗi nếu có.
-5. Kiểm tra secrets, file ngoài phạm vi và rà soát toàn bộ `git diff`.
-6. Commit với thông điệp theo quy ước Conventional Commits.
-7. Push branch làm việc lên GitHub.
-8. Kiểm tra remote đã nhận đúng commit vừa đẩy.
-9. Báo cáo kết quả kèm Commit SHA, Branch và trạng thái push.
+### 9.2. Commit tự động
+Sau khi hoàn thành một task hoặc tiểu phase, Agent phải thực hiện tuần tự bảy bước:
+1. Kiểm tra branch hiện tại, `git status` và `git fetch origin` khi cần đối chiếu với remote.
+2. Chạy đầy đủ các bài kiểm thử tương ứng với phạm vi thay đổi.
+3. Chạy kiểm tra chất lượng mã nguồn, static checks và `git diff --check`.
+4. Rà soát toàn bộ `git diff` để bảo đảm đúng phạm vi công việc.
+5. Kiểm tra không có secrets, mật khẩu, API key, thông tin xác thực hay dữ liệu runtime lọt vào thay đổi.
+6. Chỉ stage các tệp thuộc phạm vi công việc đang thực hiện.
+7. Tạo commit theo chuẩn Conventional Commits, ví dụ: `feat(network): implement device discovery service`, `fix(drivers): correct Cisco SSH session handling`, `docs(git): enable autonomous main branch synchronization`. Tuyệt đối không tạo commit rỗng.
 
-### 9.3. Kiểm tra an toàn trước khi sửa và Chiến lược Branch
+Đồng bộ tiến độ đi kèm:
+- Mỗi task hoàn thành phải có commit rõ ràng và bằng chứng kiểm thử tương ứng.
+- Tệp `docs/PROGRESS.md` chỉ được đánh dấu `DONE` khi toàn bộ tiêu chí nghiệm thu đã đạt và ghi nhận Commit SHA khi phù hợp.
+- Không ghi nhận kết quả chưa thực sự chạy và không bỏ qua bước kiểm thử chỉ để push nhanh.
 
-Trước khi sửa đổi, Agent luôn chạy `git status`, kiểm tra branch hiện tại, commit gần nhất, fetch remote khi cần đối chiếu, kiểm tra sai khác local với remote và xác định rõ những thay đổi đang có thuộc về người dùng. Tuyệt đối không tự ý xóa thay đổi chưa commit của người dùng, không chạy `git reset --hard`, không `git clean` các tệp chưa rõ nguồn gốc, không rebase hay rewrite lịch sử trái phép và không ghi đè tệp người dùng đang chỉnh sửa. Khi working tree có thay đổi ngoài phạm vi task, phải giữ nguyên và tránh đụng vào.
+### 9.3. Push tự động và Xác minh Remote
+Ngay sau khi tạo commit hợp lệ trên `main`, Agent tự động thực thi:
 
-Quy ước đặt tên nhánh:
-- `main`: nhánh ổn định được bảo vệ.
-- `feature/*`: phát triển tính năng hoặc thiết lập mới.
-- `fix/*`: sửa lỗi.
-- `docs/*`: cập nhật tài liệu.
+`git push origin main`
 
-Không triển khai trực tiếp lên `main` đối với các task có phạm vi đáng kể. Tên nhánh đặt ngắn gọn, phản ánh đúng nội dung công việc.
+Không cần xin phép người dùng trước mỗi lần commit hay push lên `main`.
 
-### 9.4. Điều kiện Commit, Push và Xác minh sau Push
+Ngay sau khi lệnh push kết thúc, Agent bắt buộc phải:
+1. Chạy `git fetch origin` để cập nhật tham chiếu từ xa.
+2. Đối chiếu Commit SHA local tại `HEAD` với SHA của `origin/main`.
+3. Xác nhận commit mới đã thực sự có mặt trên GitHub.
+4. Báo cáo đầy đủ Commit SHA, commit message, tên branch và trạng thái đồng bộ.
 
-Agent chỉ tự động commit khi đáp ứng đủ sáu điều kiện: phạm vi thay đổi rõ ràng, kiểm thử và static checks phù hợp đã chạy đạt, không còn lỗi chưa giải thích, không chứa secrets hoặc dữ liệu nhạy cảm, đã kiểm tra `git diff --check` cùng `git diff` đầy đủ và không lọt tệp ngoài phạm vi. Dùng thông điệp Conventional Commits như `feat: ...`, `fix: ...`, `test: ...`, `docs: ...`, `chore: ...`, `refactor: ...` và không gộp nhiều thay đổi rời rạc vào một commit.
+Tuyệt đối không tuyên bố push thành công khi chưa xác minh SHA thực tế trên remote.
 
-Agent tự động push nhánh làm việc lên remote khi thỏa mãn đồng thời: task nằm trong phạm vi đã giao, kiểm thử và kiểm tra Git đã đạt, không chứa secrets hoặc dữ liệu nhạy cảm, đã xác định rõ remote và branch đích và không ghi đè công việc người khác. Mặc định Agent push lên `feature/*`, `fix/*` hoặc `docs/*` và báo cáo để theo dõi hoặc duyệt merge vào `main` theo chính sách bảo vệ nhánh.
+### 9.4. Đồng bộ khi Remote thay đổi
+Nếu phát hiện `origin/main` đã có commit mới từ bên ngoài:
+- Luôn chạy `git fetch origin` trước khi đồng bộ và kiểm tra quan hệ giữa local `main` với `origin/main`.
+- Nếu có thể fast-forward an toàn thì thực hiện fast-forward.
+- Luôn bảo toàn các thay đổi local chưa commit; nếu xảy ra conflict, phân tích cẩn thận trước khi xử lý.
+- Tuyệt đối không tự ý xóa hoặc ghi đè thay đổi của người dùng và không dùng `git push --force` để giải quyết xung đột.
 
-Nghiêm cấm: force push, force push vào `main`, xóa remote branch khi chưa xin phép, ghi đè commit của người khác, push thay đổi chưa xác minh lên `main`, tự ý sửa remote URL hay thay đổi thông tin xác thực Git.
+### 9.5. Điều kiện dừng Commit và Push
+Agent phải dừng tự động commit hoặc push, giữ nguyên toàn bộ thay đổi tại local, báo cáo rõ nguyên nhân và nêu hành động cần thiết nếu gặp bất kỳ trường hợp nào sau:
+- Có bài kiểm thử bắt buộc bị thất bại.
+- Phát hiện lỗi bảo mật nghiêm trọng.
+- Có secrets, thông tin xác thực hoặc dữ liệu nhạy cảm trong thay đổi.
+- Có thay đổi nằm ngoài phạm vi task chưa xác định nguồn gốc.
+- Không xác định được trạng thái Git an toàn.
+- Có conflict chưa được giải quyết.
+- Có nguy cơ làm mất dữ liệu hoặc ghi đè thay đổi từ xa.
 
-Sau mỗi lần commit hoặc push, bắt buộc xác minh thực tế bằng lệnh đọc: Commit SHA, tên Branch, Remote tracking status, trạng thái Working tree và kết quả push từ remote. Nếu push thất bại phải báo cáo đúng nguyên nhân, tuyệt đối không tự ý force push để xử lý.
+### 9.6. Bảo vệ nhánh `main` và Giới hạn an toàn
+Tự động push trực tiếp lên `main` là chính sách mặc định của dự án, tuy nhiên nghiêm cấm tuyệt đối:
+- Dùng `git push --force` hoặc ghi đè lịch sử trên remote.
+- Rewrite lịch sử Git.
+- Dùng `git reset --hard` để loại bỏ thay đổi chưa được xác nhận.
+- Dùng `git clean -fd` tùy tiện lên tệp chưa rõ nguồn gốc.
+- Xóa tag, xóa nhánh hoặc xóa commit lịch sử.
+- Tự ý thay đổi cài đặt bảo vệ nhánh trên GitHub, thay đổi remote URL hoặc thông tin xác thực Git.
+- Tự ý xóa repository hoặc remote.
+
+Nếu GitHub đang bật branch protection và từ chối lệnh push lên `main`, Agent giữ nguyên commit tại local và báo cáo chính xác thông báo lỗi cho người dùng; tuyệt đối không tìm cách vượt cơ chế bảo vệ.
 
 ---
 
@@ -274,7 +295,7 @@ Agent chủ động xử lý các vấn đề kỹ thuật thông thường tron
 3. Xóa dữ liệu hoặc thực hiện database migration có nguy cơ mất dữ liệu.
 4. Thực hiện thao tác lên thiết bị mạng vật lý có khả năng ảnh hưởng tới hoạt động mạng.
 5. Thay đổi chính sách bảo mật, phân quyền hoặc cơ chế Human Approval L0-L3.
-6. Push trực tiếp hoặc merge thay đổi vào nhánh `main` khi chưa đáp ứng đủ điều kiện bảo vệ nhánh và chưa được người dùng cho phép, hoặc xóa nhánh remote.
+6. Xóa nhánh local hoặc remote, xóa tag, xóa repository hoặc thay đổi cài đặt bảo vệ nhánh trên GitHub.
 7. Thay đổi lịch sử Git hoặc chạy bất kỳ thao tác destructive nào.
 8. Phát sinh chi phí dịch vụ bên ngoài hoặc sử dụng credentials ngoài phạm vi được cấp.
 
