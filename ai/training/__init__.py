@@ -28,6 +28,7 @@ from ai.training.models import (
     WorkflowLifecycleState,
     WorkflowMemoryRecord,
     WorkflowStep,
+    compute_evidence_attestation_hmac,
     compute_evidence_sha256,
 )
 
@@ -57,5 +58,6 @@ __all__ = [
     "WorkflowStep",
     "build_scenario_catalog",
     "build_training_loop",
+    "compute_evidence_attestation_hmac",
     "compute_evidence_sha256",
 ]

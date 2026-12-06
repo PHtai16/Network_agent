@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError as PydanticValidationError
 
-from core.exceptions import AuthorizationError, ValidationError
+from core.exceptions import AuthorizationError, ConnectionError, ValidationError
 from network.inventory.field_inventory import FieldDeviceInventory, FieldDeviceRecord
 from security.redaction.redactor import REDACTED_TOKEN, SecretRedactor
 from transports.base import (
@@ -21,12 +21,17 @@ from transports.base import (
 from transports.guards import ReadOnlyCommandGuard
 from transports.jump import SshJumpExecutor, SshJumpRequest
 from transports.serial.connector import (
+    PAGING_DISABLE_COMMANDS,
     SerialTransport,
     detect_vendor_from_text,
     strip_ansi_sequences,
 )
 from transports.session_manager.manager import ConnectionSessionManager
-from transports.ssh.connector import NetmikoSshBackend, resolve_netmiko_device_type
+from transports.ssh.connector import (
+    NetmikoSshBackend,
+    inspect_ssh_algorithm_capabilities,
+    resolve_netmiko_device_type,
+)
 
 
 class _PagedSerialBackend:
@@ -396,8 +401,214 @@ def test_readonly_help_probe_vendor_baud_port_and_legacy_ssh(
         allow_legacy_ssh=True,
     )
     assert captured_calls[1]["device_type"] == "cisco_asa"
-    assert captured_calls[1]["disabled_algorithms"] == {
-        "pubkeys": ["rsa-sha2-512", "rsa-sha2-256"]
-    }
+    assert "disabled_algorithms" not in captured_calls[1]
     assert any("Opt-in legacy SSH" in m for m in warn_msgs)
     _ = tmp_path
+
+
+def test_v29_ssh_capabilities_error_guidance_and_discovery_probes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    caps = inspect_ssh_algorithm_capabilities()
+    assert caps.kex
+    assert caps.ciphers
+    assert caps.macs
+    assert caps.host_keys
+    assert caps.pubkeys
+    assert caps.supports_sha1_kex is False
+    assert caps.supports_sha1_rsa_pubkey is False
+    assert caps.supports_sha1_rsa_host_key is False
+
+    # Fake Paramiko 3.x supporting ssh-rsa triggers disabled_algorithms={"pubkeys": ...}
+    class _LegacyTransport:
+        _preferred_kex = ("diffie-hellman-group14-sha1",)
+        _preferred_ciphers = ("aes128-cbc", "3des-cbc")
+        _preferred_macs = ("hmac-sha1",)
+        _preferred_keys = ("ssh-rsa",)
+        _preferred_pubkeys = ("rsa-sha2-512", "rsa-sha2-256", "ssh-rsa")
+
+    class _LegacyParamikoModule:
+        __version__ = "3.5.0-fake"
+        Transport = _LegacyTransport
+
+    captured: list[dict[str, object]] = []
+    fail_with: list[Exception | None] = [None]
+
+    class _FakeNetmiko:
+        NetmikoAuthenticationException = KeyError
+        NetmikoTimeoutException = TimeoutError
+
+        @staticmethod
+        def ConnectHandler(**kwargs: object) -> object:
+            captured.append(kwargs)
+            if fail_with[0] is not None:
+                raise fail_with[0]
+            return object()
+
+    import importlib
+
+    def _fake_import(name: str) -> object:
+        if name == "paramiko":
+            return _LegacyParamikoModule
+        if name == "netmiko":
+            return _FakeNetmiko
+        raise ImportError(name)
+
+    monkeypatch.setattr(importlib, "import_module", _fake_import)
+    backend = NetmikoSshBackend()
+    backend.connect(
+        host="10.0.0.20",
+        port=22,
+        username="netops",
+        secret=None,
+        enable_secret=None,
+        device_type="cisco",
+        timeout_seconds=5.0,
+        allow_legacy_ssh=True,
+    )
+    assert captured[0]["disabled_algorithms"] == {"pubkeys": ["rsa-sha2-512", "rsa-sha2-256"]}
+
+    # Categorized negotiation errors explain KEX, host-key/pubkey, cipher, and MAC clearly
+    for err_text, expected_tag in (
+        ("Incompatible ssh peer (no acceptable kex algorithm)", "KEX negotiation failed"),
+        ("Incompatible ssh peer (no acceptable host key)", "host-key/pubkey negotiation failed"),
+        ("No acceptable cipher found", "cipher negotiation failed"),
+        ("No matching mac algorithm", "MAC negotiation failed"),
+    ):
+        fail_with[0] = RuntimeError(err_text)
+        with pytest.raises(ConnectionError, match=expected_tag):
+            backend.connect(
+                host="10.0.0.21",
+                port=22,
+                username="netops",
+                secret=None,
+                enable_secret=None,
+                device_type="cisco",
+                timeout_seconds=5.0,
+                allow_legacy_ssh=False,
+            )
+
+    # Guard strictness: new MikroTik mutating verbs, FortiGate diag blocks, and family scoping
+    guard = ReadOnlyCommandGuard()
+    for vendor, blocked in (
+        ("mikrotik", "/system/script/run ?"),
+        ("mikrotik", "/system/backup/save ?"),
+        ("mikrotik", "/tool/fetch ?"),
+        ("mikrotik", "/system/package/update/install ?"),
+        ("fortinet", "diagnose sys reboot ?"),
+        ("fortinet", "diagnose sys top ?"),
+        ("fortinet", "diagnose debug reset"),
+        ("cisco-asa", "display ?"),
+        ("comware-v7", "show ?"),
+    ):
+        assert guard.evaluate(blocked, vendor=vendor).allowed is False
+
+    # Serial vendor detection + paging command for H3C & Peplink
+    assert detect_vendor_from_text("<H3C-SW1> Comware Software") == "h3c"
+    assert detect_vendor_from_text("Peplink Balance 380>") == "peplink"
+    assert PAGING_DISABLE_COMMANDS["h3c"] == ("screen-length disable",)
+
+    # Serial '?' help probe across Cisco, H3C, MikroTik partial prompts + paging + Ctrl-U clear
+    class _HelpSerialBackend:
+        def __init__(self) -> None:
+            self._open = True
+            self.writes: list[bytes] = []
+            self._chunks: deque[bytes] = deque()
+
+        def open(self, port: str, baud_rate: int, timeout_seconds: float) -> None:
+            _ = (port, baud_rate, timeout_seconds)
+            self._open = True
+
+        def close(self) -> None:
+            self._open = False
+
+        def is_open(self) -> bool:
+            return self._open
+
+        def write(self, data: bytes) -> None:
+            self.writes.append(data)
+            if data == b"show ip ?":
+                self._chunks.append(b"\r\n  interface  IP interface status\r\n --More-- ")
+            elif data == b" ":
+                self._chunks.append(b"\r\n  route      IP routing table\r\nCORE-SW#show ip ")
+            elif data == b"display ?":
+                self._chunks.append(b"\r\n  vlan  VLAN information\r\n<H3C>display ")
+            elif data == b"/interface/bridge ?":
+                self._chunks.append(b"\r\n  vlan  Bridge VLANs\r\n[admin@MT] > /interface/bridge ")
+
+        def read_available(self) -> bytes:
+            return self._chunks.popleft() if self._chunks else b""
+
+    s_backend = _HelpSerialBackend()
+    ser = SerialTransport(
+        ConnectionConfig(transport_type=TransportType.SERIAL, serial_port="COM4"),
+        backend=s_backend,
+        sleep_fn=lambda _s: None,
+    )
+    ser.connect()
+    for q in ("show ip ?", "display ?", "/interface/bridge ?"):
+        res = ser.send_command(q)
+        assert res.metadata["help_probe"] is True
+        assert res.metadata["buffer_cleared"] is True
+        assert q.encode() in s_backend.writes
+        assert f"{q}\r\n".encode() not in s_backend.writes
+    assert s_backend.writes.count(b"\x15") == 3
+
+    # Netmiko SSH interactive channel '?' help probe (no newline + --More-- + Ctrl-U)
+    class _FakeNetmikoConn:
+        def __init__(self) -> None:
+            self.channel_writes: list[str] = []
+            self._reads: deque[str] = deque()
+
+        def is_alive(self) -> bool:
+            return True
+
+        def write_channel(self, data: str) -> None:
+            self.channel_writes.append(data)
+            if data == "show ip ?":
+                self._reads.append("\r\n  arp  ARP table\r\n --More-- ")
+            elif data == " ":
+                self._reads.append("\r\n  route  Routing\r\nCORE-SW#show ip ")
+
+        def read_channel(self) -> str:
+            return self._reads.popleft() if self._reads else ""
+
+    fake_ssh_conn = _FakeNetmikoConn()
+    ssh_backend = NetmikoSshBackend()
+    ssh_backend._conn = fake_ssh_conn
+    ssh_help_out = ssh_backend.send_command("show ip ?", timeout_seconds=2.0)
+    assert "Routing" in ssh_help_out
+    assert fake_ssh_conn.channel_writes == ["show ip ?", " ", "\x15"]
+
+    # SSH Jump '?' help probe sends raw '?' and Ctrl-U without exiting session
+    class _JumpHelpChannel(_FakeJumpChannel):
+        def write_raw(self, data: str) -> None:
+            self.raw_writes.append(data)
+            if data == "show ip ?":
+                self._screens.append("  interface  Brief\r\nFLOOR2-SW#")
+            elif data == "\x15":
+                self._screens.append("FLOOR2-SW#")
+            elif "\x03" in data:
+                self._jumped = False
+                self._screens.append("CORE-SW#")
+
+    jump_chan = _JumpHelpChannel()
+    jump_exec = SshJumpExecutor(redactor=SecretRedactor())
+    jump_res = jump_exec.execute_jump(
+        jump_chan,
+        SshJumpRequest(
+            target_host="10.10.2.2",
+            username="netops",
+            parent_vendor="cisco",
+            target_vendor="cisco",
+            commands=["show ip ?", "show version"],
+        ),
+        secret="jump-pw",
+    )
+    assert jump_res.connected is True
+    assert jump_res.returned_to_parent_prompt is True
+    assert jump_res.command_results[0].metadata["help_probe"] is True
+    assert jump_res.command_results[0].metadata["buffer_cleared"] is True
+    assert "show ip ?" in jump_chan.raw_writes
+    assert "\x15" in jump_chan.raw_writes
+    assert "show version" in jump_chan.sent_lines

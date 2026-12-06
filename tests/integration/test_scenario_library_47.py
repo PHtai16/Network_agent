@@ -11,14 +11,17 @@ import pytest
 from ai.knowledge import CANONICAL_VENDOR_ORDER
 from ai.training import (
     AgentScenarioSubmission,
+    FieldValidationEvidenceRecord,
     OfflineDiagnosticAgent,
     ScenarioDifficulty,
     ScenarioGenerator,
     ScenarioGroup,
     WorkflowLifecycleState,
+    WorkflowMemoryStore,
     WorkflowStep,
     build_scenario_catalog,
     build_training_loop,
+    compute_evidence_attestation_hmac,
 )
 from apps.api.cli import main as cli_main
 from configs.settings import NEASettings
@@ -287,6 +290,7 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
             target_dir=ev_dir,
             run_id="gns3-tamper-01",
             verification_level="SIMULATOR_VERIFIED",
+            evidence_source="external_ci_lab",
             topology="C9300-Lab",
             vendor="cisco",
             device_model="Catalyst 9300",
@@ -306,10 +310,53 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
                 evidence_summary="Tampered SHA-256 must fail",
             )
 
+        self_reported_path = wf_memory.write_evidence_artifact(
+            target_dir=ev_dir,
+            run_id="gns3-self-01",
+            verification_level="SIMULATOR_VERIFIED",
+            evidence_source="self_reported",
+            topology="C9300-Lab",
+            vendor="cisco",
+            device_model="Catalyst 9300",
+            os_version="IOS-XE 17.9.4",
+            executor_identity="tai.nguyen",
+            log_excerpt="show vlan id 20 -> caller self reported log",
+            passed=True,
+        )
+        with pytest.raises(ValidationError, match="self_reported"):
+            wf_memory.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="tai.nguyen",
+                evidence_path=self_reported_path,
+                evidence_summary="Self-reported caller JSON must fail",
+            )
+
+        auto_exec_path = wf_memory.write_evidence_artifact(
+            target_dir=ev_dir,
+            run_id="gns3-auto-01",
+            verification_level="SIMULATOR_VERIFIED",
+            evidence_source="external_ci_lab",
+            topology="C9300-Lab",
+            vendor="cisco",
+            device_model="Catalyst 9300",
+            os_version="IOS-XE 17.9.4",
+            executor_identity="llm",
+            log_excerpt="show vlan id 20 -> automated executor must fail",
+            passed=True,
+        )
+        with pytest.raises(ValidationError):
+            wf_memory.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="tai.nguyen",
+                evidence_path=auto_exec_path,
+                evidence_summary="Automated executor must fail",
+            )
+
         failed_run_path = wf_memory.write_evidence_artifact(
             target_dir=ev_dir,
             run_id="gns3-fail-02",
             verification_level="SIMULATOR_VERIFIED",
+            evidence_source="external_ci_lab",
             topology="C9300-Lab",
             vendor="cisco",
             device_model="Catalyst 9300",
@@ -326,10 +373,25 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
                 evidence_summary="Failed run must fail",
             )
 
-        valid_ev_path = wf_memory.write_evidence_artifact(
+        transcript_file = tmp_runtime_settings.runtime_dir / "transcripts" / "gns3-run-042.log"
+        transcript_file.parent.mkdir(parents=True, exist_ok=True)
+        transcript_file.write_text(
+            "SW-CORE#show vlan id 20\n20 CAMERA active Gi1/0/5, Gi1/0/6\n",
+            encoding="utf-8",
+        )
+        attested_key = b"test-runtime-attestation-key"
+        attested_store = WorkflowMemoryStore(
+            knowledge_service=container.knowledge_service,
+            redactor=container.redactor,
+            evidence_roots=(tmp_runtime_settings.runtime_dir.resolve(),),
+            attestation_key=attested_key,
+        )
+        valid_ev_path = attested_store.write_evidence_artifact(
             target_dir=ev_dir,
             run_id="gns3-lab-run-042",
             verification_level="SIMULATOR_VERIFIED",
+            evidence_source="session_transcript",
+            transcript_path=transcript_file,
             topology="[PC]---[C9300-GNS3]",
             vendor="cisco",
             device_model="Catalyst 9300",
@@ -338,7 +400,19 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
             log_excerpt="SW-CORE# show vlan id 20 -> 20 CAMERA active Gi1/0/5, Gi1/0/6",
             passed=True,
         )
-        field_wf = wf_memory.mark_field_validated(
+        forged_path = ev_dir / "gns3-forged.json"
+        forged_obj = json.loads(valid_ev_path.read_text(encoding="utf-8"))
+        forged_obj["attestation_hmac"] = None
+        forged_path.write_text(json.dumps(forged_obj), encoding="utf-8")
+        with pytest.raises(ValidationError, match="attestation_hmac"):
+            attested_store.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="tai.nguyen",
+                evidence_path=forged_path,
+                evidence_summary="Missing HMAC must fail",
+            )
+
+        field_wf = attested_store.mark_field_validated(
             knowledge_item_id=verified.knowledge_item_id,
             reviewer="tai.nguyen",
             evidence_path=valid_ev_path,
@@ -347,6 +421,63 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
         assert field_wf.workflow_state == WorkflowLifecycleState.FIELD_VALIDATED
         assert field_wf.verification_level == "SIMULATOR_VERIFIED"
         assert field_wf.device_evidence_ref == "gns3-lab-run-042"
+
+        transcript_file.write_text("tampered transcript content\n", encoding="utf-8")
+        assert compute_evidence_attestation_hmac(
+            FieldValidationEvidenceRecord.model_validate(
+                json.loads(valid_ev_path.read_text(encoding="utf-8"))
+            ),
+            attested_key,
+        )
+        with pytest.raises(ValidationError, match="transcript SHA-256 mismatch"):
+            attested_store.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="tai.nguyen",
+                evidence_path=valid_ev_path,
+                evidence_summary="Tampered transcript must fail",
+            )
+
+        phys_ev_path = attested_store.write_evidence_artifact(
+            target_dir=ev_dir,
+            run_id="phys-cat9300-01",
+            verification_level="PHYSICAL_DEVICE_VERIFIED",
+            evidence_source="external_ci_lab",
+            topology="[PC]---[C9300-PHYS]",
+            vendor="cisco",
+            device_model="Catalyst 9300",
+            os_version="IOS-XE 17.9.4",
+            executor_identity="tai.nguyen",
+            log_excerpt="SW-CORE# show vlan id 20 -> physical bench verified",
+            passed=True,
+        )
+        phys_wf = attested_store.mark_field_validated(
+            knowledge_item_id=verified.knowledge_item_id,
+            reviewer="tai.nguyen",
+            evidence_path=phys_ev_path,
+            evidence_summary="Physical lab verified",
+        )
+        assert phys_wf.verification_level == "PHYSICAL_DEVICE_VERIFIED"
+
+        sim2_path = attested_store.write_evidence_artifact(
+            target_dir=ev_dir,
+            run_id="gns3-lab-run-043",
+            verification_level="SIMULATOR_VERIFIED",
+            evidence_source="external_ci_lab",
+            topology="[PC]---[C9300-GNS3]",
+            vendor="cisco",
+            device_model="Catalyst 9300",
+            os_version="IOS-XE 17.9.4",
+            executor_identity="tai.nguyen",
+            log_excerpt="SW-CORE# show vlan id 20 -> regression simulator rerun",
+            passed=True,
+        )
+        after_sim_wf = attested_store.mark_field_validated(
+            knowledge_item_id=verified.knowledge_item_id,
+            reviewer="tai.nguyen",
+            evidence_path=sim2_path,
+            evidence_summary="Later simulator rerun must not downgrade physical level",
+        )
+        assert after_sim_wf.verification_level == "PHYSICAL_DEVICE_VERIFIED"
     finally:
         container.shutdown()
 

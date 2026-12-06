@@ -999,7 +999,7 @@ class NEAMCPServer:
         self._register(
             name="nea_list_vendor_docs",
             description=(
-                "List all 8 official vendor CLI reference packs (Wave 1 active and Wave 2 "
+                "List all 10 official vendor CLI reference packs (Wave 1 active and Wave 2 "
                 "reference-only)."
             ),
             args_model=None,
@@ -1021,7 +1021,7 @@ class NEAMCPServer:
         self._register(
             name="nea_search_vendor_docs",
             description=(
-                "Search focused sections across the 9 vendor Markdown handbooks and personal "
+                "Search focused sections across the 11 vendor Markdown handbooks and personal "
                 "field notes without flooding context."
             ),
             args_model=_SearchFieldDocsArgs,

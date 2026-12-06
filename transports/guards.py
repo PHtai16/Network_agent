@@ -66,6 +66,10 @@ _FORBIDDEN_EXACT_OR_PREFIXES: tuple[str, ...] = (
     "checkpoint ",
     "diagnose sys kill",
     "diagnose sys flash",
+    "diagnose sys reboot",
+    "diagnose sys halt",
+    "diagnose sys top",
+    "diagnose debug reset",
     "undo ",
     "reset ",
     "scheduler ",
@@ -94,7 +98,9 @@ _EXACT_SAFE_SETUP: frozenset[str] = frozenset(
 
 _MIKROTIK_MUTATING_WORDS_RE = re.compile(
     r"(?:^|[/\s])(add|set|remove|enable|disable|reset|reset-configuration|"
-    r"reboot|shutdown|import|load|unset|comment|edit|run-after-reset|find)\b",
+    r"reboot|shutdown|import|load|unset|comment|edit|run-after-reset|find|"
+    r"run|execute|backup|save|upgrade|install|downgrade|fetch|format-drive|"
+    r"check-installation|password|undo|redo|quit)\b",
     re.IGNORECASE,
 )
 
@@ -313,13 +319,48 @@ class ReadOnlyCommandGuard:
 
     @staticmethod
     def _check_non_mikrotik(raw: str, lower: str, norm_vendor: str) -> CommandGuardResult:
-        if norm_vendor in {"cisco", "nxos", "nx-os", "aruba", "ruijie", "tp-link", "juniper"}:
+        vendor_key = norm_vendor.replace("_", "-")
+        if vendor_key in {
+            "cisco",
+            "ios",
+            "ios-xe",
+            "nxos",
+            "nx-os",
+            "cisco-asa",
+            "asa",
+            "cisco-s300",
+            "cisco-cbs",
+            "sg300",
+            "cbs",
+            "cisco-wlc",
+            "aireos",
+            "aruba",
+            "aruba-s",
+            "aos-cx",
+            "aos-s",
+            "hp-procurve",
+            "procurve",
+            "ruijie",
+            "rgos",
+            "tp-link",
+            "tplink",
+            "juniper",
+            "junos",
+        }:
             allowed_prefixes = _CISCO_FAMILY_ALLOW_PREFIXES
-        elif norm_vendor in {"huawei", "h3c", "comware"}:
+        elif vendor_key in {
+            "huawei",
+            "vrp",
+            "h3c",
+            "comware",
+            "comware-v5",
+            "comware-v7",
+            "comware-v9",
+        }:
             allowed_prefixes = _HUAWEI_ALLOW_PREFIXES
-        elif norm_vendor == "fortinet":
+        elif vendor_key in {"fortinet", "fortios"}:
             allowed_prefixes = _FORTINET_ALLOW_PREFIXES
-        elif norm_vendor in {"peplink", "pepwave"}:
+        elif vendor_key in {"peplink", "pepwave"}:
             allowed_prefixes = _PEPLINK_ALLOW_PREFIXES
         else:
             allowed_prefixes = tuple(

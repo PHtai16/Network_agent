@@ -58,6 +58,7 @@ def test_antigravity_plugin_bundle_matches_plugin_specification() -> None:
     assert not rules_text.lstrip().startswith("---"), "Plugin rules/AGENTS.md must omit frontmatter"
 
     for skill_name in (
+        "network-troubleshooting",
         "nea-troubleshoot",
         "nea-configure",
         "nea-multi-floor-deploy",
@@ -68,6 +69,32 @@ def test_antigravity_plugin_bundle_matches_plugin_specification() -> None:
         skill_text = skill_file.read_text(encoding="utf-8")
         assert skill_text.startswith("---\n")
         assert f"name: {skill_name}" in skill_text
+
+    # Pilot V3.0 Skill contract & exact MCP tool-name validation
+    mcp_source = Path("apps/mcp_server/server.py").read_text(encoding="utf-8")
+    registered_tools = set(re.findall(r'name="(nea_[a-z0-9_]+)"', mcp_source))
+    assert len(registered_tools) == 48
+
+    pilot_path = plugin_dir / "skills" / "network-troubleshooting" / "SKILL.md"
+    pilot_text = pilot_path.read_text(encoding="utf-8")
+    frontmatter_raw = pilot_text.split("---", 2)[1]
+    pilot_fm = yaml.safe_load(frontmatter_raw)
+    assert pilot_fm["name"] == "network-troubleshooting"
+    assert isinstance(pilot_fm["description"], str) and len(pilot_fm["description"]) > 40
+    for step_idx in range(1, 8):
+        assert f"Bước {step_idx}." in pilot_text
+    assert "Chưa đủ bằng chứng để kết luận. Cần kiểm tra thêm:" in pilot_text
+    assert not _SECRET_LEAK_RE.search(pilot_text)
+    pilot_tools = set(re.findall(r"\b(nea_[a-z0-9_]+)\b", pilot_text))
+    assert pilot_tools
+    assert pilot_tools.issubset(registered_tools)
+
+    # V3.0 48-tool MCP audit map must account for every registered tool with zero phantom tools
+    audit_path = Path("docs/MCP_TOOL_AUDIT_V3.md")
+    assert audit_path.is_file()
+    audit_text = audit_path.read_text(encoding="utf-8")
+    audit_tools = set(re.findall(r"`(nea_[a-z0-9_]+)`", audit_text))
+    assert audit_tools == registered_tools
 
     assert Path("scripts/install_antigravity_plugin.ps1").is_file()
     installer_text = Path("scripts/install_antigravity_plugin.ps1").read_text(encoding="utf-8")

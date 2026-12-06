@@ -8,6 +8,8 @@ import time
 from collections.abc import Callable
 from typing import Any, Protocol
 
+from pydantic import BaseModel
+
 from core.exceptions import AuthenticationError, ConnectionError, TimeoutError, ValidationError
 from transports.base import (
     CommandResult,
@@ -16,8 +18,137 @@ from transports.base import (
     TransportType,
     run_with_retry,
 )
+from transports.serial.connector import (
+    _PAGER_PROMPT_RE,
+    _PROMPT_LINE_RE,
+    matches_partial_prompt,
+    strip_ansi_sequences,
+)
 
 logger = logging.getLogger("nea.transports.ssh")
+
+
+class SshAlgorithmCapabilities(BaseModel):
+    """Snapshot of active SSH client algorithm preferences across KEX, cipher, MAC, and keys."""
+
+    paramiko_version: str
+    kex: list[str]
+    ciphers: list[str]
+    macs: list[str]
+    host_keys: list[str]
+    pubkeys: list[str]
+    supports_sha1_kex: bool
+    supports_sha1_rsa_pubkey: bool
+    supports_sha1_rsa_host_key: bool
+
+
+def inspect_ssh_algorithm_capabilities(
+    paramiko_module: Any | None = None,
+) -> SshAlgorithmCapabilities:
+    """Inspect active Paramiko SSH algorithm capabilities without mutating transport defaults."""
+    mod = paramiko_module
+    if mod is None:
+        try:
+            mod = importlib.import_module("paramiko")
+        except ImportError:
+            mod = None
+    transport_cls = getattr(mod, "Transport", None) if mod is not None else None
+    if transport_cls is None and mod is not None:
+        transport_sub = getattr(mod, "transport", None)
+        transport_cls = getattr(transport_sub, "Transport", None)
+    if transport_cls is None or not hasattr(transport_cls, "_preferred_kex"):
+        return SshAlgorithmCapabilities(
+            paramiko_version="unavailable",
+            kex=[],
+            ciphers=[],
+            macs=[],
+            host_keys=[],
+            pubkeys=[],
+            supports_sha1_kex=False,
+            supports_sha1_rsa_pubkey=False,
+            supports_sha1_rsa_host_key=False,
+        )
+    kex = [str(x) for x in getattr(transport_cls, "_preferred_kex", ())]
+    ciphers = [str(x) for x in getattr(transport_cls, "_preferred_ciphers", ())]
+    macs = [str(x) for x in getattr(transport_cls, "_preferred_macs", ())]
+    host_keys = [str(x) for x in getattr(transport_cls, "_preferred_keys", ())]
+    pubkeys = [str(x) for x in getattr(transport_cls, "_preferred_pubkeys", ())]
+    version = str(getattr(mod, "__version__", "unknown"))
+    return SshAlgorithmCapabilities(
+        paramiko_version=version,
+        kex=kex,
+        ciphers=ciphers,
+        macs=macs,
+        host_keys=host_keys,
+        pubkeys=pubkeys,
+        supports_sha1_kex=any("sha1" in alg.lower() for alg in kex),
+        supports_sha1_rsa_pubkey="ssh-rsa" in pubkeys,
+        supports_sha1_rsa_host_key="ssh-rsa" in host_keys,
+    )
+
+
+def _format_ssh_connection_error(
+    exc: Exception,
+    *,
+    host: str,
+    port: int,
+    allow_legacy_ssh: bool,
+    caps: SshAlgorithmCapabilities,
+) -> str:
+    """Format actionable SSH connection errors distinguishing KEX, host-key, cipher, and MAC."""
+    raw = str(exc)
+    lower = raw.lower()
+    fallback_hint = "Use Serial Console or route via an OpenSSH jump host."
+    if "key exchange" in lower or "kex" in lower:
+        kex_note = (
+            f"paramiko {caps.paramiko_version} omits SHA-1 KEX (group1-sha1/group14-sha1)"
+            if not caps.supports_sha1_kex
+            else f"peer KEX did not overlap active paramiko {caps.paramiko_version} KEX list"
+        )
+        return (
+            f"SSH KEX negotiation failed for {host}:{port}: {kex_note}. "
+            f"{fallback_hint} Detail: {raw}"
+        )
+    if any(
+        tok in lower
+        for tok in ("host key", "server key", "ssh-rsa", "rsa-sha2", "signature", "pubkey")
+    ):
+        if caps.supports_sha1_rsa_pubkey and not allow_legacy_ssh:
+            key_note = (
+                "legacy ssh-rsa fallback is disabled; enable allow_legacy_ssh if peer requires "
+                "SHA-1 ssh-rsa signatures"
+            )
+        elif not caps.supports_sha1_rsa_pubkey:
+            key_note = (
+                f"paramiko {caps.paramiko_version} removed legacy SHA-1 ssh-rsa host/pubkey "
+                "algorithms; keeping rsa-sha2 enabled"
+            )
+        else:
+            key_note = f"host-key/pubkey mismatch on paramiko {caps.paramiko_version}"
+        return (
+            f"SSH host-key/pubkey negotiation failed for {host}:{port}: {key_note}. "
+            f"{fallback_hint} Detail: {raw}"
+        )
+    if "cipher" in lower:
+        cbc_list = [c for c in caps.ciphers if "cbc" in c]
+        return (
+            f"SSH cipher negotiation failed for {host}:{port}: active paramiko "
+            f"{caps.paramiko_version} ciphers include {cbc_list or caps.ciphers}. "
+            f"{fallback_hint} Detail: {raw}"
+        )
+    if "mac" in lower:
+        return (
+            f"SSH MAC negotiation failed for {host}:{port}: active paramiko "
+            f"{caps.paramiko_version} MACs={caps.macs}. {fallback_hint} Detail: {raw}"
+        )
+    if any(tok in lower for tok in ("incompatible ssh peer", "no acceptable", "no matching")):
+        return (
+            f"SSH algorithm negotiation failed for {host}:{port} across "
+            f"KEX/host-key/cipher/MAC (paramiko {caps.paramiko_version}: "
+            f"sha1_kex={caps.supports_sha1_kex}, sha1_ssh_rsa={caps.supports_sha1_rsa_pubkey}). "
+            f"{fallback_hint} Detail: {raw}"
+        )
+    return f"SSH connection failed for {host}:{port}: {raw}"
 
 NETMIKO_DEVICE_TYPES: dict[str, str] = {
     "cisco": "cisco_ios",
@@ -140,15 +271,27 @@ class NetmikoSshBackend:
             "auth_timeout": int(max(timeout_seconds, 1)),
             "banner_timeout": int(max(timeout_seconds, 5)),
         }
+        caps = inspect_ssh_algorithm_capabilities()
         if allow_legacy_ssh:
-            logger.warning(
-                "Opt-in legacy SSH enabled; disabling SHA-2 RSA pubkeys "
-                "(paramiko 5.1 omits removed SHA-1 KEX, use Serial or jump host for IOS 12.x)",
-                extra={"context": {"host": host, "port": port, "device_type": device_type}},
-            )
-            conn_kwargs["disabled_algorithms"] = {
-                "pubkeys": ["rsa-sha2-512", "rsa-sha2-256"],
-            }
+            if caps.supports_sha1_rsa_pubkey:
+                logger.warning(
+                    "Opt-in legacy SSH enabled; disabling SHA-2 RSA pubkeys for ssh-rsa fallback "
+                    "(sha1_kex=%s)",
+                    caps.supports_sha1_kex,
+                    extra={"context": {"host": host, "port": port, "device_type": device_type}},
+                )
+                conn_kwargs["disabled_algorithms"] = {
+                    "pubkeys": ["rsa-sha2-512", "rsa-sha2-256"],
+                }
+            else:
+                logger.warning(
+                    "Opt-in legacy SSH enabled on paramiko %s, which omits ssh-rsa and SHA-1 KEX "
+                    "(group1-sha1/group14-sha1); keeping modern rsa-sha2 enabled, CBC/3des-cbc "
+                    "ciphers and hmac-sha1/hmac-md5 MACs remain available, use Serial or OpenSSH "
+                    "jump host for ultra-legacy peers",
+                    caps.paramiko_version,
+                    extra={"context": {"host": host, "port": port, "device_type": device_type}},
+                )
         try:
             self._conn = netmiko.ConnectHandler(**conn_kwargs)
             if enable_secret and hasattr(self._conn, "enable"):
@@ -158,7 +301,15 @@ class NetmikoSshBackend:
         except timeout_exc_cls as exc:
             raise TimeoutError(f"SSH connection timed out for {host}:{port}") from exc
         except Exception as exc:
-            raise ConnectionError(f"SSH connection failed for {host}:{port}: {exc}") from exc
+            raise ConnectionError(
+                _format_ssh_connection_error(
+                    exc,
+                    host=host,
+                    port=port,
+                    allow_legacy_ssh=allow_legacy_ssh,
+                    caps=caps,
+                )
+            ) from exc
 
     def disconnect(self) -> None:
         """Disconnect Netmiko handler cleanly."""
@@ -177,10 +328,58 @@ class NetmikoSshBackend:
         return True
 
     def send_command(self, command: str, *, timeout_seconds: float) -> str:
-        """Send a single show/diagnostic command through Netmiko."""
+        """Send a single show/diagnostic command (or raw '?' help probe) through Netmiko."""
         if not self.is_connected():
             raise ConnectionError("SSH backend is not connected")
+        stripped = command.rstrip()
+        if (
+            stripped.endswith("?")
+            and callable(getattr(self._conn, "write_channel", None))
+            and callable(getattr(self._conn, "read_channel", None))
+        ):
+            return self._send_help_probe(stripped, timeout_seconds=timeout_seconds)
         return str(self._conn.send_command(command, read_timeout=timeout_seconds))
+
+    def _send_help_probe(self, stripped_command: str, *, timeout_seconds: float) -> str:
+        """Send raw '?' without newline, handle paging, and clear partial input with Ctrl-U."""
+        partial_prefix = stripped_command[:-1].strip()
+        self._conn.write_channel(stripped_command)
+        deadline = time.monotonic() + timeout_seconds
+        last_data_at: float | None = None
+        chunks: list[str] = []
+        pages_advanced = 0
+        try:
+            while time.monotonic() < deadline:
+                chunk = str(self._conn.read_channel() or "")
+                if chunk:
+                    chunks.append(chunk)
+                    last_data_at = time.monotonic()
+                    combined = "".join(chunks)
+                    cleaned = strip_ansi_sequences(combined)
+                    pager_match = _PAGER_PROMPT_RE.search(cleaned)
+                    if pager_match and pages_advanced < 40:
+                        pages_advanced += 1
+                        chunks = [_PAGER_PROMPT_RE.sub("", cleaned)]
+                        self._conn.write_channel(" ")
+                        deadline = time.monotonic() + timeout_seconds
+                        continue
+                    trimmed = cleaned.rstrip()
+                    if (
+                        trimmed.endswith((">", "#", "$", "]$", "] >"))
+                        or bool(_PROMPT_LINE_RE.search(trimmed))
+                        or matches_partial_prompt(trimmed, partial_prefix)
+                    ):
+                        return cleaned
+                elif last_data_at is not None and (time.monotonic() - last_data_at) >= 0.15:
+                    return strip_ansi_sequences("".join(chunks))
+                time.sleep(0.01)
+            return strip_ansi_sequences("".join(chunks))
+        finally:
+            try:
+                self._conn.write_channel("\x15")
+                self._conn.read_channel()
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Best-effort help probe buffer clear skipped: %s", exc)
 
     def send_config_set(self, commands: list[str], *, timeout_seconds: float) -> str:
         """Send configuration commands through Netmiko."""
@@ -292,6 +491,9 @@ class SshTransport:
             sleep_fn=self._sleep,
         )
         elapsed_ms = max((time.perf_counter() - started) * 1000.0, 0.0)
+        metadata: dict[str, Any] = {"host": self.config.host, "port": self.config.port or 22}
+        if command.rstrip().endswith("?"):
+            metadata["help_probe"] = True
         return CommandResult(
             command=command,
             output=output,
@@ -299,7 +501,7 @@ class SshTransport:
             exit_code=0,
             duration_ms=round(elapsed_ms, 2),
             transport_type=TransportType.SSH,
-            metadata={"host": self.config.host, "port": self.config.port or 22},
+            metadata=metadata,
         )
 
     def send_config_commands(

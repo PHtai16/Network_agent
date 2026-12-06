@@ -328,3 +328,21 @@ Nhờ tách Skill thành manifest khai báo chạy trên Skill Registry và Skil
 - `wifi-deployment`: Quy hoạch VLAN không dây, SSID, xác thực và cấu hình controller/AP.
 - `camera-network-deployment`: Quy trình chuyên sâu cho mạng giám sát PoE, VLAN camera và băng thông lưu trữ NVR.
 - `network-performance-analysis`: Phân tích nghẽn cổ chai, lỗi gói tin, suy hao đường truyền và xu hướng tải liên kết.
+
+---
+
+## 6. Hợp đồng Portable Agent Skills V3.0 cho Antigravity và Claude Code
+
+Khác với hai workflow Python V1 nằm trong `SkillRegistry`, bộ 7 Skills từ giai đoạn V3.0 là các tài liệu hướng dẫn thực thi khả chuyển đặt tại `plugin/nea-network/skills/<skill-name>/SKILL.md`, để cả Antigravity và Claude Code đọc trực tiếp khi làm việc qua MCP Server của NEA.
+
+Mỗi file `SKILL.md` thuộc bộ V3.0 bắt buộc thỏa mãn đủ 9 quy ước sau:
+
+1. **YAML Frontmatter chuẩn**: Gồm `name` viết thường dạng `kebab-case` trùng tên thư mục chứa nó, cùng `description` viết theo ngôi thứ ba nêu rõ năng lực chuyên môn lẫn từ khóa triệu chứng để Agent kích hoạt chính xác.
+2. **Chế độ mặc định chỉ đọc**: Mọi Skill chẩn đoán chạy mặc định ở trạng thái `read_only`, ưu tiên thu thập đầu ra thật từ thiết bị trước khi đề xuất thay đổi cấu hình.
+3. **Khớp 100% tên MCP tool đã đăng ký**: Chỉ trích dẫn các tool `nea_*` thực sự có mặt trong [apps/mcp_server/server.py](../apps/mcp_server/server.py) và phù hợp bảng ánh xạ trong [docs/MCP_TOOL_AUDIT_V3.md](MCP_TOOL_AUDIT_V3.md), tuyệt đối không tự bịa tool mới.
+4. **Quy trình điều tra 7 bước dựa trên bằng chứng**: Tiếp nhận triệu chứng bằng ngôn ngữ thường, khoanh vùng phạm vi lỗi, lập giả thuyết theo mô hình L1 đến L4, thu thập bằng chứng đa lớp, đánh giá xếp hạng giả thuyết, đề xuất phương án xử lý theo đúng hãng/OS/firmware, và xác minh lại sau xử lý.
+5. **Luật chống đoán mò khi thiếu dữ liệu**: Khi bằng chứng thu được chưa đủ chứng minh nguyên nhân gốc, Agent bắt buộc dừng kết luận và xuất nguyên mẫu câu `Chưa đủ bằng chứng để kết luận. Cần kiểm tra thêm: ...` kèm danh sách lệnh hoặc đầu vào cần bổ sung.
+6. **Ranh giới Wave 1 và Wave 2**: Giữ nguyên trạng thái `NOT_IMPLEMENTED` cho bảy hãng Wave 2 gồm Juniper, Huawei, Aruba, Ruijie, TP-Link, H3C và Peplink trên đường ghi tự động; chỉ cung cấp lệnh tham khảo sau khi tra sổ tay qua `nea_search_vendor_docs`.
+7. **Bảo mật và lọc bí mật**: Không nhúng mật khẩu mẫu thật, không yêu cầu ghi bí mật vào log hay `SKILL.md`, mọi thao tác ghi trên hãng Wave 1 đều phải qua `nea_stage_config`, kiểm tra `AntiLockoutAnalyzer`, backup và chờ con người xác nhận tường minh.
+8. **Mẫu báo cáo đầu ra chuẩn 5 phần**: Tách rạch ròi phạm vi và bằng chứng đã đọc, nguyên nhân đã chứng minh, giả thuyết còn thiếu bằng chứng, phương án xử lý kèm rủi ro/rollback, và bước kiểm tra lại gắn nhãn nghiệm thu trung thực.
+9. **Kiểm định tự động**: Mọi file `SKILL.md` mới đều phải được kiểm tra frontmatter, kiểm tra rà soát bí mật và đối chiếu toàn bộ tên tool `nea_*` với MCP Server trong bộ test đơn vị.

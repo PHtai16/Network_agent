@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 from datetime import datetime
 from enum import StrEnum
 from typing import Literal
@@ -266,6 +267,9 @@ class FieldValidationEvidenceRecord(BaseModel):
     schema_version: Literal[1] = 1
     run_id: str = Field(min_length=3, max_length=80, pattern=r"^[a-zA-Z0-9._-]+$")
     verification_level: Literal["SIMULATOR_VERIFIED", "PHYSICAL_DEVICE_VERIFIED"]
+    evidence_source: Literal["self_reported", "session_transcript", "external_ci_lab"] = (
+        "self_reported"
+    )
     recorded_at: datetime
     topology: str = Field(min_length=3, max_length=300)
     vendor: str = Field(min_length=2, max_length=32)
@@ -275,6 +279,29 @@ class FieldValidationEvidenceRecord(BaseModel):
     log_excerpt: str = Field(min_length=10, max_length=100_000)
     passed: bool
     log_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    transcript_ref: str | None = Field(default=None, max_length=260)
+    transcript_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    attestation_hmac: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+
+
+def compute_evidence_attestation_hmac(record: FieldValidationEvidenceRecord, key: bytes) -> str:
+    """Compute HMAC-SHA256 attestation over canonical evidence fields and hashes."""
+    canonical = "|".join(
+        [
+            str(record.schema_version),
+            record.run_id,
+            record.verification_level,
+            record.evidence_source,
+            record.vendor,
+            record.device_model,
+            record.os_version,
+            record.executor_identity,
+            str(record.passed).lower(),
+            record.log_sha256.lower(),
+            (record.transcript_sha256 or "").lower(),
+        ]
+    )
+    return hmac.new(key, canonical.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 class ScoreBucket(BaseModel):

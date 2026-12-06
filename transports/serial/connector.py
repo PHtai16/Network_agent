@@ -54,8 +54,23 @@ PAGING_DISABLE_COMMANDS: dict[str, tuple[str, ...]] = {
     "ruijie": ("terminal length 0",),
     "tp-link": ("terminal length 0",),
     "huawei": ("screen-length 0 temporary",),
+    "h3c": ("screen-length disable",),
+    "comware": ("screen-length disable",),
     "juniper": ("set cli screen-length 0",),
 }
+
+
+def matches_partial_prompt(trimmed: str, partial_command: str | None) -> bool:
+    """Return True when terminal buffer ends with '<CLI prompt><partial_command>' after '?' help."""
+    if not partial_command:
+        return False
+    partial = partial_command.rstrip("?").strip()
+    if not partial or not trimmed.endswith(partial):
+        return False
+    prefix = trimmed[: -len(partial)].rstrip()
+    if not prefix:
+        return False
+    return prefix.endswith((">", "#", "$", "]$", "] >")) or bool(_PROMPT_LINE_RE.search(prefix))
 
 
 def strip_ansi_sequences(text: str) -> str:
@@ -72,6 +87,10 @@ def detect_vendor_from_text(text: str) -> str:
         return "fortinet"
     if "junos" in lower or "juniper" in lower or "{master" in lower:
         return "juniper"
+    if "h3c" in lower or "comware" in lower:
+        return "h3c"
+    if "peplink" in lower or "pepwave" in lower:
+        return "peplink"
     if "versatile routing platform" in lower or "huawei" in lower or "<huawei>" in lower:
         return "huawei"
     if "aos-cx" in lower or "aruba" in lower or "procurve" in lower:
@@ -392,14 +411,35 @@ class SerialTransport:
             raise ValidationError("Command must not be empty")
         timeout = timeout_seconds or self.config.timeout_seconds
         started = time.perf_counter()
-        self._backend.write(f"{command.rstrip()}\r\n".encode())
-        raw_output = self._read_until_prompt_or_auth(timeout)
+        stripped = command.rstrip()
+        is_help_probe = stripped.endswith("?")
+        if is_help_probe:
+            self._backend.write(stripped.encode("utf-8"))
+            raw_output = self._read_until_prompt_or_auth(
+                timeout,
+                partial_command=stripped[:-1].strip(),
+            )
+            self._backend.write(b"\x15")
+            try:
+                _ = self._backend.read_available()
+            except (ConnectionError, TimeoutError, OSError) as exc:
+                logger.debug("Optional serial post-Ctrl-U drain skipped: %s", exc)
+        else:
+            self._backend.write(f"{stripped}\r\n".encode())
+            raw_output = self._read_until_prompt_or_auth(timeout)
         cleaned_output = strip_ansi_sequences(raw_output)
         if self.detected_vendor == "unknown":
             inferred = detect_vendor_from_text(cleaned_output)
             if inferred != "unknown":
                 self.detected_vendor = inferred
         elapsed_ms = max((time.perf_counter() - started) * 1000.0, 0.0)
+        metadata: dict[str, object] = {
+            "serial_port": self.config.serial_port,
+            "baud_rate": self.config.baud_rate,
+        }
+        if is_help_probe:
+            metadata["help_probe"] = True
+            metadata["buffer_cleared"] = True
         return CommandResult(
             command=command,
             output=cleaned_output,
@@ -407,7 +447,7 @@ class SerialTransport:
             exit_code=0,
             duration_ms=round(elapsed_ms, 2),
             transport_type=TransportType.SERIAL,
-            metadata={"serial_port": self.config.serial_port, "baud_rate": self.config.baud_rate},
+            metadata=metadata,
         )
 
     def disable_paging(self, vendor: str | None = None) -> list[CommandResult]:
@@ -433,7 +473,12 @@ class SerialTransport:
             raise ValidationError("commands must not be empty")
         return [self.send_command(cmd, timeout_seconds=timeout_seconds) for cmd in commands]
 
-    def _read_until_prompt_or_auth(self, timeout_seconds: float) -> str:
+    def _read_until_prompt_or_auth(
+        self,
+        timeout_seconds: float,
+        *,
+        partial_command: str | None = None,
+    ) -> str:
         """Accumulate decoded serial bytes until a CLI/auth prompt, handling --More-- paging."""
         deadline = time.monotonic() + timeout_seconds
         chunks: list[str] = []
@@ -461,6 +506,7 @@ class SerialTransport:
                 if (
                     trimmed.endswith(self._prompt_suffixes)
                     or bool(_PROMPT_LINE_RE.search(trimmed))
+                    or matches_partial_prompt(trimmed, partial_command)
                     or lower_trimmed.endswith("username:")
                     or lower_trimmed.endswith("login:")
                     or lower_trimmed.endswith("password:")

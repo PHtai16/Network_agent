@@ -5,6 +5,8 @@ description: Chẩn đoán sự cố mạng theo bằng chứng thực tế qua 
 
 # Quy trình Điều tra Sự cố Mạng Thực địa
 
+> Lưu ý V3.0: quy trình điều tra tổng quát 7 bước theo bằng chứng cho cả Antigravity và Claude Code hiện chuẩn hóa tại `plugin/nea-network/skills/network-troubleshooting/SKILL.md`. Skill `nea-troubleshoot` được giữ lại để tương thích ngược.
+
 ## Bước 1. Khám phá điểm vào và dò cổng COM
 - Nếu kỹ sư đang cắm cáp Console USB-to-Serial, gọi `nea_list_com_ports` trước để xác định cổng COM khả dụng và cảnh báo ngay nếu PuTTY hay Tera Term đang khóa cổng.
 - Nếu kết nối qua SSH, gọi `nea_list_devices` để lấy metadata và khóa Vault thiết bị đầu vào.

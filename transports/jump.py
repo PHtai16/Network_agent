@@ -12,7 +12,11 @@ from core.exceptions import AuthenticationError, TimeoutError
 from security.redaction.redactor import SecretRedactor
 from transports.base import CommandResult, TransportType
 from transports.guards import ReadOnlyCommandGuard
-from transports.serial.connector import SerialTransport, strip_ansi_sequences
+from transports.serial.connector import (
+    _PAGER_PROMPT_RE,
+    SerialTransport,
+    strip_ansi_sequences,
+)
 from transports.ssh.connector import NetmikoSshBackend
 
 logger = logging.getLogger(__name__)
@@ -62,11 +66,20 @@ class NetmikoJumpChannel:
     def read_until(self, timeout_seconds: float) -> str:
         deadline = time.monotonic() + timeout_seconds
         chunks: list[str] = []
+        pages_advanced = 0
         while time.monotonic() < deadline:
             text = self._backend.read_channel_nonblocking()
             if text:
                 chunks.append(text)
-                trimmed = strip_ansi_sequences("".join(chunks)).rstrip()
+                cleaned = strip_ansi_sequences("".join(chunks))
+                pager_match = _PAGER_PROMPT_RE.search(cleaned)
+                if pager_match and pages_advanced < 40:
+                    pages_advanced += 1
+                    chunks = [_PAGER_PROMPT_RE.sub("", cleaned)]
+                    self._backend.write_raw(" ")
+                    deadline = time.monotonic() + timeout_seconds
+                    continue
+                trimmed = cleaned.rstrip()
                 if (
                     trimmed.endswith((">", "#", "$", "]$", "] >"))
                     or trimmed.lower().endswith(("password:", "yes/no)?", "(yes/no):", "login:"))
@@ -191,9 +204,24 @@ class SshJumpExecutor:
             connected = True
             for cmd in request.commands:
                 started = time.perf_counter()
-                channel.write_line(cmd)
-                raw_out = channel.read_until(request.timeout_seconds)
+                stripped_cmd = cmd.rstrip()
+                is_help_probe = stripped_cmd.endswith("?")
+                if is_help_probe:
+                    channel.write_raw(stripped_cmd)
+                    raw_out = channel.read_until(request.timeout_seconds)
+                    channel.write_raw("\x15")
+                    try:
+                        _ = channel.read_until(0.2)
+                    except TimeoutError:
+                        pass
+                else:
+                    channel.write_line(cmd)
+                    raw_out = channel.read_until(request.timeout_seconds)
                 cleaned_out = self._redactor.redact_text(strip_ansi_sequences(raw_out))
+                meta: dict[str, object] = {"jump_target": request.target_host}
+                if is_help_probe:
+                    meta["help_probe"] = True
+                    meta["buffer_cleared"] = True
                 results.append(
                     CommandResult(
                         command=cmd,
@@ -202,7 +230,7 @@ class SshJumpExecutor:
                         exit_code=0,
                         duration_ms=round(max((time.perf_counter() - started) * 1000.0, 0.0), 2),
                         transport_type=TransportType.SSH,
-                        metadata={"jump_target": request.target_host},
+                        metadata=meta,
                     )
                 )
         except Exception as exc:

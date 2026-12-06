@@ -27,7 +27,8 @@ Tài liệu này theo dõi quá trình chuyển đổi Network Engineer Agent sa
 | `V2.6` | Antigravity Plugin `plugin/nea-network/`, script cài đặt, bộ mẫu Camera nhiều tầng và Lab Guide | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `1922e6a` |
 | `V2.7` | Security hardening biên file/URL/CLI, nạp tài liệu H3C & Peplink, và vòng lặp huấn luyện offline `ai/training/` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `479c623` |
 | `V2.8` | Mở rộng thư viện 47 kịch bản 7 nhóm, chấm điểm ground truth 7 trục và Workflow Memory 4 trạng thái | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `a08df10` |
-| `V2.9` | Dò CLI `?` chỉ đọc, map baud/port mặc định theo hãng, mở rộng Netmiko + cờ legacy SSH, siết bằng chứng `FIELD_VALIDATED` và cập nhật `KNOWN_LIMITATIONS.md` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (V2.9) |
+| `V2.9` | Dò CLI `?` chỉ đọc, map baud/port mặc định theo hãng, mở rộng Netmiko + cờ legacy SSH, siết bằng chứng `FIELD_VALIDATED` và cập nhật `KNOWN_LIMITATIONS.md` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `9feafb6` |
+| `V3.0-pilot` | Kiểm định sâu V2.9, bảng kiểm toán 48 MCP tools `MCP_TOOL_AUDIT_V3.md`, hợp đồng Portable Skill V3.0 và Skill pilot `network-troubleshooting` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (V3.0-pilot) |
 
 ## 3. Ma trận Hỗ trợ Hãng và Hệ điều hành
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import getpass
+import hashlib
 import hmac
 import json
 import logging
@@ -36,6 +37,7 @@ from ai.training.models import (
     WorkflowLifecycleState,
     WorkflowMemoryRecord,
     WorkflowStep,
+    compute_evidence_attestation_hmac,
     compute_evidence_sha256,
 )
 from core.exceptions import AuthorizationError, NotFoundError, ValidationError
@@ -414,16 +416,15 @@ def _derive_workflow_state(
         return WorkflowLifecycleState.SIMULATED, "OFFLINE_INTEGRATION_VERIFIED", None
     if item.status == KnowledgeStatus.VERIFIED:
         for ev in reversed(item.evidences):
-            if not ev.passed_regression:
-                continue
-            if ev.source_type == "physical_device_validation":
+            if ev.passed_regression and ev.source_type == "physical_device_validation":
                 m = _REF_PREFIX_RE.match(ev.evidence_summary)
                 return (
                     WorkflowLifecycleState.FIELD_VALIDATED,
                     "PHYSICAL_DEVICE_VERIFIED",
                     m.group(1) if m else "physical-evidence",
                 )
-            if ev.source_type == "simulator_validation":
+        for ev in reversed(item.evidences):
+            if ev.passed_regression and ev.source_type == "simulator_validation":
                 m = _REF_PREFIX_RE.match(ev.evidence_summary)
                 return (
                     WorkflowLifecycleState.FIELD_VALIDATED,
@@ -984,6 +985,7 @@ class WorkflowMemoryStore:
         knowledge_service: KnowledgeService,
         redactor: SecretRedactor,
         evidence_roots: Sequence[Path] | None = None,
+        attestation_key: bytes | None = None,
     ) -> None:
         self._kb = knowledge_service
         self._redactor = redactor
@@ -992,6 +994,7 @@ class WorkflowMemoryStore:
             if evidence_roots is not None
             else None
         )
+        self._attestation_key = attestation_key
 
     def record_workflow(
         self,
@@ -1100,6 +1103,10 @@ class WorkflowMemoryStore:
         executor_identity: str,
         log_excerpt: str,
         passed: bool,
+        evidence_source: Literal["self_reported", "session_transcript", "external_ci_lab"] = (
+            "self_reported"
+        ),
+        transcript_path: Path | None = None,
     ) -> Path:
         """Persist a redacted, SHA-256-hashed field/simulator evidence JSON artifact."""
         if ".." in run_id or "/" in run_id or "\\" in run_id:
@@ -1107,9 +1114,34 @@ class WorkflowMemoryStore:
         safe_log = self._redactor.redact_text(log_excerpt)
         if self._redactor.contains_registered_secret(safe_log):
             raise ValidationError("Evidence log contains an unredacted registered secret")
+
+        transcript_ref: str | None = None
+        transcript_sha256: str | None = None
+        if transcript_path is not None:
+            resolved_transcript = transcript_path.resolve()
+            if self._evidence_roots is not None and not any(
+                resolved_transcript.is_relative_to(allowed) for allowed in self._evidence_roots
+            ):
+                raise AuthorizationError(
+                    f"Transcript path escapes allowed roots: {transcript_path}"
+                )
+            if not resolved_transcript.is_file():
+                raise NotFoundError(f"Evidence transcript not found: {resolved_transcript}")
+            if resolved_transcript.stat().st_size > 5_000_000:
+                raise ValidationError("Evidence transcript exceeds 5 MB limit")
+            t_bytes = resolved_transcript.read_bytes()
+            t_text = t_bytes.decode("utf-8", errors="replace")
+            if self._redactor.contains_registered_secret(t_text):
+                raise ValidationError(
+                    "Evidence transcript contains an unredacted registered secret"
+                )
+            transcript_ref = str(resolved_transcript)
+            transcript_sha256 = hashlib.sha256(t_bytes).hexdigest()
+
         record = FieldValidationEvidenceRecord(
             run_id=run_id,
             verification_level=verification_level,
+            evidence_source=evidence_source,
             recorded_at=datetime.now(UTC),
             topology=topology,
             vendor=normalize_vendor_key(vendor) or vendor,
@@ -1119,7 +1151,17 @@ class WorkflowMemoryStore:
             log_excerpt=safe_log,
             passed=passed,
             log_sha256=compute_evidence_sha256(safe_log),
+            transcript_ref=transcript_ref,
+            transcript_sha256=transcript_sha256,
         )
+        if self._attestation_key is not None:
+            record = record.model_copy(
+                update={
+                    "attestation_hmac": compute_evidence_attestation_hmac(
+                        record, self._attestation_key
+                    )
+                }
+            )
         root = target_dir.resolve()
         if self._evidence_roots is not None and not any(
             root.is_relative_to(allowed) for allowed in self._evidence_roots
@@ -1163,6 +1205,14 @@ class WorkflowMemoryStore:
         except (ValueError, PydanticValidationError) as exc:
             raise ValidationError(f"Invalid field validation evidence artifact: {exc}") from exc
 
+        if record.executor_identity.strip().lower() in _AUTOMATED_ACTORS:
+            raise ValidationError("FIELD_VALIDATED requires a human executor_identity in evidence")
+        if record.evidence_source == "self_reported":
+            raise ValidationError(
+                "SHA-256 only verifies integrity; self_reported caller JSON cannot promote a "
+                "workflow to FIELD_VALIDATED. Provide a captured session_transcript or "
+                "external_ci_lab artifact."
+            )
         if not record.passed:
             raise ValidationError("Cannot mark FIELD_VALIDATED from a failing evidence run")
         expected_hash = compute_evidence_sha256(record.log_excerpt)
@@ -1172,6 +1222,39 @@ class WorkflowMemoryStore:
             )
         if self._redactor.contains_registered_secret(record.log_excerpt):
             raise ValidationError("Evidence log contains an unredacted registered secret")
+
+        if record.evidence_source == "session_transcript":
+            if not record.transcript_ref or not record.transcript_sha256:
+                raise ValidationError(
+                    "session_transcript evidence requires transcript_ref and transcript_sha256"
+                )
+            t_path = Path(record.transcript_ref).resolve()
+            if self._evidence_roots is not None and not any(
+                t_path.is_relative_to(root) for root in self._evidence_roots
+            ):
+                raise AuthorizationError(
+                    f"Referenced session transcript escapes allowed roots: {record.transcript_ref}"
+                )
+            if not t_path.is_file():
+                raise NotFoundError(f"Referenced session transcript not found: {t_path}")
+            if t_path.stat().st_size > 5_000_000:
+                raise ValidationError("Referenced session transcript exceeds 5 MB limit")
+            t_bytes = t_path.read_bytes()
+            actual_t_hash = hashlib.sha256(t_bytes).hexdigest()
+            if not hmac.compare_digest(record.transcript_sha256.lower(), actual_t_hash):
+                raise ValidationError("Referenced session transcript SHA-256 mismatch")
+            t_text = t_bytes.decode("utf-8", errors="replace")
+            if self._redactor.contains_registered_secret(t_text):
+                raise ValidationError(
+                    "Referenced session transcript contains an unredacted registered secret"
+                )
+
+        if self._attestation_key is not None:
+            if not record.attestation_hmac:
+                raise ValidationError("Evidence artifact missing required attestation_hmac")
+            expected_hmac = compute_evidence_attestation_hmac(record, self._attestation_key)
+            if not hmac.compare_digest(record.attestation_hmac.lower(), expected_hmac):
+                raise ValidationError("Evidence artifact attestation_hmac mismatch")
 
         current = self.get_workflow(knowledge_item_id)
         if normalize_vendor_key(record.vendor) != current.vendor:
@@ -1193,8 +1276,10 @@ class WorkflowMemoryStore:
             else "simulator_validation"
         )
         local_user = getpass.getuser()
+        attestation_mode = "hmac_verified" if self._attestation_key else "local_os_user_only"
         details = (
             f"[REF:{record.run_id}] sha256={record.log_sha256[:16]} "
+            f"source={record.evidence_source} attestation={attestation_mode} "
             f"model={record.device_model} os={record.os_version} "
             f"topo={record.topology} executor={record.executor_identity} "
             f"os_user={local_user} {evidence_summary}".strip()
