@@ -10,7 +10,7 @@ from alembic.config import Config
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from ai.knowledge import KnowledgeService
+from ai.knowledge import KnowledgeService, VendorCorpusIngestReport, VendorDocLoader
 from ai.model_adapter import ModelAdapterRegistry
 from ai.native_chat import DeterministicTaskRouter, NativeChatService
 from ai.tool_registry import AiToolRegistry, ProjectContextManager
@@ -108,9 +108,14 @@ class AppContainer:
             audit_service=self.audit_service,
             event_bus=self.event_bus,
         )
+        self.vendor_docs = VendorDocLoader(
+            self.project_root / "configs" / "vendor_docs",
+            redactor=self.redactor,
+        )
         self.investigation_engine = AdaptiveInvestigationEngine(
             self.session_factory,
             knowledge_service=self.knowledge_service,
+            vendor_docs=self.vendor_docs,
         )
         self.requirement_service = RequirementService(
             self.session_factory,
@@ -140,6 +145,7 @@ class AppContainer:
             redactor=self.redactor,
             audit_service=self.audit_service,
             knowledge_service=self.knowledge_service,
+            vendor_docs=self.vendor_docs,
         )
         self.approval_service = ApprovalService(
             self.session_factory,
@@ -223,6 +229,7 @@ class AppContainer:
             context_manager=self.project_context_manager,
             audit_service=self.audit_service,
             redactor=self.redactor,
+            vendor_docs=self.vendor_docs,
         )
         self.deterministic_router = DeterministicTaskRouter(
             tool_registry=self.ai_tool_registry,
@@ -237,6 +244,7 @@ class AppContainer:
             redactor=self.redactor,
             audit_service=self.audit_service,
             event_bus=self.event_bus,
+            vendor_docs=self.vendor_docs,
         )
         self.recovered_workflows: list[WorkflowSummaryDTO] = []
         self.interrupted_deployments: list[DeploymentResultDTO] = []
@@ -254,9 +262,25 @@ class AppContainer:
             loaded = self.skill_registry.load_directory(skills_dir)
             logger.info("Loaded Skill manifests", extra={"context": {"count": loaded}})
 
+        self.vendor_docs.load_all()
+
         self.recovered_workflows = self.workflow_service.resume_pending_workflows()
         self.interrupted_deployments = self.deployment_engine.recover_interrupted_deployments()
         self._started = True
+
+    def seed_vendor_docs(
+        self,
+        *,
+        vendors: list[str] | None = None,
+        actor: str = "vendor_doc_loader",
+    ) -> VendorCorpusIngestReport:
+        """Sequentially and idempotently ingest curated vendor CLI packs into KnowledgeDB."""
+        self.vendor_docs.load_all()
+        return self.vendor_docs.ingest_all_packs(
+            self.knowledge_service,
+            vendors=vendors,
+            actor=actor,
+        )
 
     def shutdown(self) -> None:
         """Cleanly close transport sessions, dispose DB connections, and flush handlers."""

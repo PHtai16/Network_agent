@@ -1,0 +1,299 @@
+vendor: ruijie
+display_name: Ruijie Networks (RGOS 10.x–12.x Switches & EG Gateways)
+wave: 2
+driver_status: NOT_IMPLEMENTED
+os_families:
+  - Ruijie RGOS 10.x-12.x (Switches)
+  - Ruijie Reyee / EG Security Gateways (RGOS)
+commit_model: >-
+  RGOS executes CLI commands immediately inside 'configure terminal' and saves running configuration
+  to flash via 'write' or 'copy running-config startup-config'. Cloud-managed switches/gateways
+  connected over CWMP/TR-069 may sync policy from Ruijie Cloud/MACC.
+save_commands:
+  - write
+  - copy running-config startup-config
+safe_rollback_mechanism: >-
+  RGOS lacks native timed auto-rollback ('commit confirmed'). Save a backup config file before edits,
+  and when risk affects management reachability on switches without OOB, rely on pre-staged reboot
+  recovery timers only if the platform supports delayed reload and changes are NOT written yet.
+management_lockout_warnings:
+  - "CRITICAL CLOUD DRIFT CAVEAT: Check 'show cwmp configuration' to verify whether Ruijie Cloud / MACC pushes overlapping VLAN, Wi-Fi, or gateway policies via CWMP/TR-069."
+  - "Prefer 2048-bit RSA keys ('crypto key generate rsa') over legacy DSA for modern SSH compatibility."
+  - "Ruijie names link aggregates 'interface aggregateport <id>' with member 'port-group <id> mode active', NOT 'Port-channel'."
+unresolved_caveats:
+  - Specific commands on lightweight Reyee OS switches vs enterprise RGOS 12.x switches vary slightly in Web/Cloud-only features vs full CLI coverage.
+topics:
+  - topic_id: commit_rollback
+    title: RGOS Save Semantics & CWMP Cloud Drift Inspection
+    category: commit_rollback
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Ruijie RGOS 10.x-12.x
+    firmware_scope: RGOS 10.x-12.x
+    summary: >-
+      Inspect CWMP cloud management status before editing local CLI, and persist standalone running
+      state via 'write'.
+    cli_template: |
+      enable
+      show cwmp configuration
+      configure terminal
+      ! Apply verified edits, then exit and write startup config:
+      end
+      write
+    verification_commands:
+      - show version
+      - show cwmp configuration
+      - show running-config
+    rollback_commands:
+      - reload
+    warnings:
+      - Running 'write' commits running changes permanently to flash; verify reachability before executing 'write'.
+    citations:
+      - title: Ruijie RGOS Configuration Management and CWMP Reference
+        url: https://www.ruijienetworks.com/support/
+
+  - topic_id: vlan_l2
+    title: RGOS Global VLANs, Access Ports & Add-Safe Trunks
+    category: vlan_l2
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Ruijie RGOS 10.x-12.x
+    firmware_scope: RGOS 10.x-12.x
+    summary: >-
+      Create VLANs and apply trunk allowed lists incrementally with 'switchport trunk allowed vlan add'
+      so existing management VLANs are not accidentally removed.
+    cli_template: |
+      enable
+      configure terminal
+       vlan 10
+        name DATA
+        exit
+       vlan 20
+        name VOICE
+        exit
+       interface GigabitEthernet 0/10
+        switchport mode access
+        switchport access vlan 10
+        exit
+       interface GigabitEthernet 0/24
+        switchport mode trunk
+        switchport trunk allowed vlan add 10,20
+        exit
+       end
+    verification_commands:
+      - show vlan
+      - show interfaces switchport
+    rollback_commands:
+      - switchport trunk allowed vlan remove 10,20
+    warnings:
+      - Omitting 'add' on 'switchport trunk allowed vlan' replaces the entire trunk VLAN list and can drop management VLANs.
+    citations:
+      - title: Ruijie RGOS Layer 2 Switching and VLAN Guide
+        url: https://www.ruijienetworks.com/support/
+
+  - topic_id: svi_l3
+    title: RGOS Layer 3 SVI Interface
+    category: svi_l3
+    skill_ids:
+      - network-deployment
+    os_family: Ruijie RGOS 10.x-12.x
+    firmware_scope: RGOS 10.x-12.x
+    summary: >-
+      Configure L3 gateway IP addresses on 'interface vlan <id>' with optional DHCP relay.
+    cli_template: |
+      enable
+      configure terminal
+       interface vlan 10
+        ip address 192.168.10.1 255.255.255.0
+        no shutdown
+        exit
+       end
+    verification_commands:
+      - show ip interface brief
+    rollback_commands:
+      - no interface vlan 10
+    warnings:
+      - Confirm L3 SVI existence of VLAN 10 in 'show vlan' so SVI enters UP/UP state.
+    citations:
+      - title: Ruijie RGOS SVI Inter-VLAN Routing Guide
+        url: https://www.ruijienetworks.com/support/
+
+  - topic_id: lag_lacp
+    title: RGOS AggregatePort LACP Link Aggregation
+    category: lag_lacp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Ruijie RGOS 10.x-12.x
+    firmware_scope: RGOS 10.x-12.x
+    summary: >-
+      Bundle physical ports with 'port-group <id> mode active' and configure trunk attributes on
+      'interface aggregateport <id>'.
+    cli_template: |
+      enable
+      configure terminal
+       interface range GigabitEthernet 0/23-24
+        port-group 1 mode active
+        exit
+       interface aggregateport 1
+        switchport mode trunk
+        switchport trunk allowed vlan add 10,20
+        exit
+       end
+    verification_commands:
+      - show aggregateport summary
+      - show lacp summary
+    rollback_commands:
+      - no interface aggregateport 1
+    warnings:
+      - Ensure all physical ports in port-group 1 share uniform speed, duplex, and clean L2 state before bundling.
+    citations:
+      - title: Ruijie RGOS AggregatePort and LACP Configuration Guide
+        url: https://www.ruijienetworks.com/support/
+
+  - topic_id: dhcp
+    title: RGOS Local DHCP Server Pool
+    category: dhcp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Ruijie RGOS 10.x-12.x
+    firmware_scope: RGOS 10.x-12.x
+    summary: >-
+      Activate 'service dhcp', exclude gateway/infrastructure IPs, and configure network/gateway/DNS
+      under 'ip dhcp pool'.
+    cli_template: |
+      enable
+      configure terminal
+       service dhcp
+       ip dhcp excluded-address 192.168.10.1 192.168.10.10
+       ip dhcp pool POOL_VLAN10
+        network 192.168.10.0 255.255.255.0
+        default-router 192.168.10.1
+        dns-server 192.168.10.1
+        lease 1 0 0
+        exit
+       end
+    verification_commands:
+      - show ip dhcp binding
+      - show ip dhcp pool
+    rollback_commands:
+      - no ip dhcp pool POOL_VLAN10
+    warnings:
+      - Notice Ruijie 'lease <days> <hours> <minutes>' expects 3 integers on several RGOS trains.
+    citations:
+      - title: Ruijie RGOS DHCP Server Configuration Guide
+        url: https://www.ruijienetworks.com/support/
+
+  - topic_id: wan_pppoe_nat
+    title: RGOS EG Gateway Dialer PPPoE & Overload NAT
+    category: wan_pppoe
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Ruijie EG Gateway (RGOS)
+    firmware_scope: RGOS EG Series
+    summary: >-
+      Bind PPPoE client Dialer interface on WAN port, mark inside/outside NAT zones, and enable
+      overload PAT via standard ACL 1.
+    cli_template: |
+      enable
+      configure terminal
+       access-list 1 permit 192.168.10.0 0.0.0.255
+       interface vlan 10
+        ip nat inside
+        exit
+       interface Dialer 1
+        encapsulation ppp
+        ip address ppp-negotiate
+        dialer pool 1
+        ppp chap hostname <PPPOE_USER>
+        ppp chap password <PPPOE_PASSWORD_REF>
+        ip nat outside
+        mtu 1492
+        exit
+       interface GigabitEthernet 0/0
+        pppoe enable
+        pppoe-client dial-pool-number 1
+        exit
+       ip nat inside source list 1 interface Dialer 1 overload
+       ip route 0.0.0.0 0.0.0.0 Dialer 1
+       end
+    verification_commands:
+      - show pppoe session
+      - show ip nat translations
+    rollback_commands:
+      - no ip nat inside source list 1 interface Dialer 1 overload
+    warnings:
+      - Always verify 'ip nat inside' on every LAN SVI and 'ip nat outside' on Dialer 1 or LAN egress fails.
+    citations:
+      - title: Ruijie EG Gateway PPPoE and NAT Reference Guide
+        url: https://www.ruijienetworks.com/support/
+
+  - topic_id: routing
+    title: RGOS Static Default Route & Single-Area OSPFv2
+    category: routing
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Ruijie RGOS 10.x-12.x
+    firmware_scope: RGOS 10.x-12.x
+    summary: >-
+      Configure default static routes and OSPF network advertisements with passive LAN SVIs.
+    cli_template: |
+      enable
+      configure terminal
+       ip route 0.0.0.0 0.0.0.0 10.255.0.2
+       router ospf 1
+        router-id 1.1.1.1
+        passive-interface Vlan 10
+        network 192.168.10.0 0.0.0.255 area 0
+        network 10.255.0.0 0.0.0.3 area 0
+        exit
+       end
+    verification_commands:
+      - show ip route
+      - show ip ospf neighbor
+    rollback_commands:
+      - no router ospf 1
+    warnings:
+      - Verify OSPF router-id uniqueness across switches/gateways when SVI interfaces come up dynamically.
+    citations:
+      - title: Ruijie RGOS Routing and OSPF Configuration Guide
+        url: https://www.ruijienetworks.com/support/
+
+  - topic_id: hardening_diagnostics
+    title: RGOS SSHv2 RSA-2048 Hardening & Operational Diagnostics
+    category: hardening
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Ruijie RGOS 10.x-12.x
+    firmware_scope: RGOS 10.x-12.x
+    summary: >-
+      Enable SSH server with 2048-bit RSA keys, local AAA login on VTY lines, and run read-only
+      status diagnostics.
+    cli_template: |
+      enable
+      configure terminal
+       enable service ssh-server
+       crypto key generate rsa
+       username <ADMIN_USER> password <VAULT_SECRET>
+       line vty 0 4
+        login local
+        transport input ssh
+        exit
+       end
+    verification_commands:
+      - show ip ssh
+      - show interfaces status
+      - show logging
+    rollback_commands:
+      - no enable service ssh-server
+    warnings:
+      - Choose 2048-bit modulus when prompted by 'crypto key generate rsa'; modern OpenSSH clients reject 1024-bit or legacy DSA keys.
+    citations:
+      - title: Ruijie RGOS Security Hardening and Troubleshooting Reference
+        url: https://www.ruijienetworks.com/support/

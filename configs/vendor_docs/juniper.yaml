@@ -1,0 +1,268 @@
+vendor: juniper
+display_name: Juniper Networks Junos OS (Legacy & ELS)
+wave: 2
+driver_status: NOT_IMPLEMENTED
+os_families:
+  - Junos OS Legacy EX (EX3200/EX3300/EX4200)
+  - Junos OS ELS (EX2300/EX3400/EX4300/QFX)
+  - Junos OS SRX Security Series
+commit_model: >-
+  Two-phase candidate/active database across all Junos OS devices: edits remain isolated in candidate
+  config until validated with 'commit check' and activated with 'commit' or 'commit confirmed <min>'.
+save_commands:
+  - commit
+  - commit and-quit
+  - request system configuration rescue save
+safe_rollback_mechanism: >-
+  Review pending edits with 'show | compare', test syntax via 'commit check', and activate using
+  'commit confirmed 5' so Junos automatically reverts in 5 minutes unless confirmed by a second
+  'commit'. Keep a clean baseline via 'request system configuration rescue save'.
+management_lockout_warnings:
+  - Always use 'commit confirmed <minutes>' when changing management IRBs, security zones, or SSH firewalls remotely.
+  - Enhanced Layer 2 Software (ELS) switches reject legacy 'vlan.<id>' RVI syntax in favor of 'irb.<id>'.
+  - Member interfaces joining 'ae0' must have all Layer 2/3 'unit 0' sub-configurations deleted beforehand.
+unresolved_caveats:
+  - Exact Junos version thresholds where legacy 'system services dhcp' vs ELS jdhcpd applies vary slightly between EX and SRX branch platforms.
+topics:
+  - topic_id: commit_rollback
+    title: Candidate Diff, Commit Check, Commit Confirmed & Rescue Config
+    category: commit_rollback
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Junos OS
+    firmware_scope: Junos OS 15.x-23.x
+    summary: >-
+      Compare candidate diffs, run dry-run validation with 'commit check', use 'commit confirmed 5'
+      for automatic anti-lockout rollback, or restore archived checkpoints via 'rollback <N>'.
+    cli_template: |
+      configure
+      show | compare
+      commit check
+      commit confirmed 5
+      # After verifying remote SSH/routing stays reachable, confirm before timeout:
+      commit
+      # Discard uncommitted changes:
+      rollback 0
+      # Roll back 1 committed revision:
+      rollback 1
+      commit
+    verification_commands:
+      - show system commit
+      - show configuration | compare rollback 1
+    rollback_commands:
+      - rollback 1
+      - commit
+      - rollback rescue
+    warnings:
+      - Save a verified rescue snapshot via 'request system configuration rescue save' whenever provisioning finishes.
+    citations:
+      - title: Juniper Junos OS CLI Commit and Rollback User Guide
+        url: https://www.juniper.net/documentation/
+
+  - topic_id: version_differences
+    title: Junos Legacy EX vs Enhanced Layer 2 Software (ELS)
+    category: version_differences
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Junos Legacy vs ELS
+    firmware_scope: EX2300/EX3400/EX4300 ELS vs EX4200 Legacy
+    summary: >-
+      ELS switches replace 'port-mode', 'vlan.<id>' RVI, and 'system services dhcp' with
+      'interface-mode', 'irb.<id>', and ELS extended jdhcpd ('access address-assignment').
+    cli_template: |
+      # ELS L3 IRB + VLAN binding (EX2300 / EX3400 / EX4300 / QFX)
+      set interfaces irb unit 10 family inet address 192.168.10.1/24
+      set vlans DATA vlan-id 10 l3-interface irb.10
+      # Legacy EX (EX3200 / EX3300 / EX4200) reference only:
+      # set interfaces vlan unit 10 family inet address 192.168.10.1/24
+      # set vlans DATA vlan-id 10 l3-interface vlan.10
+    verification_commands:
+      - show version
+      - show vlans
+    rollback_commands:
+      - delete interfaces irb unit 10
+    warnings:
+      - Check platform family via 'show version' before selecting 'irb.<id>' vs 'vlan.<id>'.
+    citations:
+      - title: Juniper Enhanced Layer 2 Software (ELS) CLI Migration Guide
+        url: https://www.juniper.net/documentation/
+
+  - topic_id: vlan_l2
+    title: ELS Access & Trunk Switchport VLAN Configuration
+    category: vlan_l2
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Junos OS ELS
+    firmware_scope: EX Series ELS
+    summary: >-
+      Define VLAN names globally and apply 'interface-mode access' or 'interface-mode trunk' under
+      'family ethernet-switching'.
+    cli_template: |
+      set vlans DATA vlan-id 10
+      set vlans VOICE vlan-id 20
+      set interfaces ge-0/0/10 unit 0 family ethernet-switching interface-mode access
+      set interfaces ge-0/0/10 unit 0 family ethernet-switching vlan members DATA
+      set interfaces ge-0/0/22 unit 0 family ethernet-switching interface-mode trunk
+      set interfaces ge-0/0/22 unit 0 family ethernet-switching vlan members [ DATA VOICE ]
+    verification_commands:
+      - show vlans
+      - show ethernet-switching interface
+    rollback_commands:
+      - delete interfaces ge-0/0/10 unit 0 family ethernet-switching
+    warnings:
+      - Do not include native VLAN inside 'vlan members' on platforms requiring separate 'native-vlan-id' on ELS trunks.
+    citations:
+      - title: Juniper Junos OS Ethernet Switching User Guide
+        url: https://www.juniper.net/documentation/
+
+  - topic_id: lag_lacp
+    title: 802.3ad LACP Aggregated Ethernet (ae0)
+    category: lag_lacp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Junos OS
+    firmware_scope: EX / QFX / SRX Series
+    summary: >-
+      Allocate aggregated device-count under chassis, wipe unit 0 from physical members, bind to
+      ae0 via ether-options 802.3ad, and set active LACP on ae0.
+    cli_template: |
+      set chassis aggregated-devices ethernet device-count 4
+      delete interfaces ge-0/0/23 unit 0
+      delete interfaces ge-0/0/24 unit 0
+      set interfaces ge-0/0/23 ether-options 802.3ad ae0
+      set interfaces ge-0/0/24 ether-options 802.3ad ae0
+      set interfaces ae0 aggregated-ether-options lacp active
+      set interfaces ae0 unit 0 family ethernet-switching interface-mode trunk
+      set interfaces ae0 unit 0 family ethernet-switching vlan members [ DATA VOICE ]
+    verification_commands:
+      - show lacp interfaces ae0
+      - show interfaces ae0 terse
+    rollback_commands:
+      - delete interfaces ae0
+    warnings:
+      - Commit fails if any physical LAG member still retains 'unit 0'.
+    citations:
+      - title: Juniper Junos OS Aggregated Ethernet Interfaces Guide
+        url: https://www.juniper.net/documentation/
+
+  - topic_id: dhcp
+    title: ELS Extended DHCP Local Server (jdhcpd)
+    category: dhcp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Junos OS ELS
+    firmware_scope: Junos OS ELS / SRX
+    summary: >-
+      Split DHCP server config on ELS into pool allocation under 'access address-assignment' and
+      IRB interface binding under 'system services dhcp-local-server'.
+    cli_template: |
+      set access address-assignment pool pool-vlan10 family inet network 192.168.10.0/24
+      set access address-assignment pool pool-vlan10 family inet range r1 low 192.168.10.10
+      set access address-assignment pool pool-vlan10 family inet range r1 high 192.168.10.250
+      set access address-assignment pool pool-vlan10 family inet dhcp-attributes router 192.168.10.1
+      set access address-assignment pool pool-vlan10 family inet dhcp-attributes name-server 192.168.10.1
+      set system services dhcp-local-server group grp-vlan10 interface irb.10
+    verification_commands:
+      - show dhcp-local-server binding
+      - show access address-assignment pool
+      - show dhcp-local-server statistics
+    rollback_commands:
+      - delete system services dhcp-local-server group grp-vlan10
+    warnings:
+      - Verify 'show dhcp-local-server statistics' when relays or snooping drop offers between IRB and edge ports.
+    citations:
+      - title: Juniper Junos OS Extended DHCP Server (jdhcpd) Configuration Guide
+        url: https://www.juniper.net/documentation/
+
+  - topic_id: routing
+    title: Static Default Route & OSPFv2 (with Passive LAN IRB)
+    category: routing
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Junos OS
+    firmware_scope: EX / SRX / MX Series
+    summary: >-
+      Define static routes under routing-options and OSPFv2 interfaces under 'protocols ospf area',
+      marking user-facing IRB interfaces as passive.
+    cli_template: |
+      set routing-options static route 0.0.0.0/0 next-hop 10.255.0.2
+      set protocols ospf area 0.0.0.0 interface irb.10 passive
+      set protocols ospf area 0.0.0.0 interface ge-0/0/1.0 interface-type p2p
+    verification_commands:
+      - show route
+      - show ospf neighbor
+      - show ospf interface
+    rollback_commands:
+      - delete protocols ospf
+    warnings:
+      - Set 'interface-type p2p' only on matching point-to-point links; Ethernet broadcast links fail neighbor formation on mismatch.
+    citations:
+      - title: Juniper Junos OS OSPF and Static Routing User Guide
+        url: https://www.juniper.net/documentation/
+
+  - topic_id: nat_firewall
+    title: SRX Security Zones, Source NAT Masquerade & Security Policies
+    category: nat_firewall
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Junos OS SRX
+    firmware_scope: SRX Series
+    summary: >-
+      Bind interfaces to trust/untrust security zones, configure interface source-NAT ruleset,
+      and permit outbound flows cleanly in security policies.
+    cli_template: |
+      set security zones security-zone trust interfaces irb.10 host-inbound-traffic system-services all
+      set security zones security-zone untrust interfaces ge-0/0/0.0
+      set security nat source rule-set rs-trust-to-untrust from zone trust
+      set security nat source rule-set rs-trust-to-untrust to zone untrust
+      set security nat source rule-set rs-trust-to-untrust rule snat-1 match source-address 192.168.10.0/24
+      set security nat source rule-set rs-trust-to-untrust rule snat-1 then source-nat interface
+      set security policies from-zone trust to-zone untrust policy allow-outbound match source-address any
+      set security policies from-zone trust to-zone untrust policy allow-outbound match destination-address any
+      set security policies from-zone trust to-zone untrust policy allow-outbound match application any
+      set security policies from-zone trust to-zone untrust policy allow-outbound then permit
+    verification_commands:
+      - show security flow session
+      - show security nat source rule all
+      - show security policies
+    rollback_commands:
+      - delete security policies from-zone trust to-zone untrust policy allow-outbound
+    warnings:
+      - Enabling 'host-inbound-traffic system-services all' on untrust opens all router-terminated services externally; keep strictly on trust/mgmt.
+    citations:
+      - title: Juniper SRX Security Zones, NAT and Policies Configuration Guide
+        url: https://www.juniper.net/documentation/
+
+  - topic_id: hardening_diagnostics
+    title: SSH Management Hardening & Junos Operational Triage
+    category: diagnostics
+    skill_ids:
+      - incident-investigation
+      - network-deployment
+    os_family: Junos OS
+    firmware_scope: Junos OS
+    summary: >-
+      Disable root SSH login, keep Vault-backed super-user accounts, and verify L1/L2/L3 state via
+      terse operational commands.
+    cli_template: |
+      set system services ssh root-login deny
+      set system services ssh protocol-version v2
+      set system login user <ADMIN_USER> class super-user authentication plain-text-password-value "<VAULT_SECRET>"
+    verification_commands:
+      - show interfaces terse
+      - show chassis alarms
+      - show log messages | last 50
+    rollback_commands:
+      - delete system login user <ADMIN_USER>
+    warnings:
+      - Never expose unencrypted 'plain-text-password' outputs; Junos stores salted hashes cleanly upon commit.
+    citations:
+      - title: Juniper Junos OS System Hardening and Operational Monitoring Guide
+        url: https://www.juniper.net/documentation/

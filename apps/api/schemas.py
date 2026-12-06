@@ -225,3 +225,10 @@ class DetectStaleKnowledgeBody(BaseModel):
     current_firmware: str | None = None
     skill_id: str | None = None
     active_skill_version: str | None = None
+
+
+class IngestVendorDocsBody(BaseModel):
+    """HTTP payload requesting sequential idempotent vendor CLI doc ingestion."""
+
+    vendors: list[str] | None = None
+    actor: str = Field(default="operator", min_length=1, max_length=128)

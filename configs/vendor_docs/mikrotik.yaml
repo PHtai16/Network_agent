@@ -1,0 +1,307 @@
+vendor: mikrotik
+display_name: MikroTik RouterOS (v6 / v7)
+wave: 1
+driver_status: OFFLINE_INTEGRATION_VERIFIED
+os_families:
+  - RouterOS 6.x (Long-Term)
+  - RouterOS 7.x
+commit_model: >-
+  RouterOS applies each CLI path command immediately and persistently to running/stored state
+  without a staged candidate commit; Safe Mode (Ctrl+X) provides temporary session-scoped rollback.
+save_commands:
+  - /system/backup/save name=pre-change-backup
+  - /export file=pre-change-export
+safe_rollback_mechanism: >-
+  Activate Safe Mode with Ctrl+X in interactive SSH/Winbox terminal before risky edits (tracks up
+  to 100 actions and reverts automatically after disconnect/TCP keepalive timeout, or exit Ctrl+X
+  cleanly to keep changes). Always save binary + text export backups beforehand.
+management_lockout_warnings:
+  - Create bridge with vlan-filtering=no first, add all bridge ports and /interface/bridge/vlan entries (tagging the bridge CPU interface itself), and ONLY THEN enable vlan-filtering=yes.
+  - RouterOS v7 sets ingress-filtering=yes by default on bridge ports, dropping frames whose VLAN ID mismatches the bridge VLAN table.
+  - Exporting secrets via CLI in RouterOS v7 requires '/export show-sensitive'; 'show-sensitive' throws an invalid parameter error on v6.
+unresolved_caveats:
+  - Safe Mode TCP keepalive timeout on abrupt link drop can take up to ~9 minutes before rollback triggers on certain SSH sessions.
+  - FastTrack on v7 bypasses simple queues, forward queue trees, and policy-routing mangle marks unless excluded cleanly.
+topics:
+  - topic_id: commit_rollback
+    title: Safe Mode, Binary Backup & RouterOS v7 Sensitive Export
+    category: commit_rollback
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: RouterOS 6.x / 7.x
+    firmware_scope: RouterOS 6.49+ / 7.x
+    summary: >-
+      Capture both binary backup and RSC script export before making changes, keeping Safe Mode
+      (Ctrl+X) semantics and v6/v7 export defaults in mind.
+    cli_template: |
+      # Create timestamped binary and text backups before change
+      /system/backup/save name=nea-pre-change
+      # RouterOS v7 defaults to hide-sensitive; pass show-sensitive only for encrypted offline archival
+      /export file=nea-pre-change-sanitized
+      # In interactive sessions press Ctrl+X to enter <SAFE> mode (max 100 tracked steps)
+      /system/identity/print
+    verification_commands:
+      - /file/print
+      - /system/resource/print
+      - /system/history/print
+    rollback_commands:
+      - /system/backup/load name=nea-pre-change
+    warnings:
+      - Never run '/export show-sensitive' into unredacted logs or shared documentation exports.
+    citations:
+      - title: MikroTik RouterOS Backup and Configuration Management Documentation
+        url: https://help.mikrotik.com/docs/
+
+  - topic_id: version_differences
+    title: RouterOS v6 vs RouterOS v7 CLI Breaking Changes
+    category: version_differences
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: RouterOS 6.x vs 7.x
+    firmware_scope: RouterOS 7.x
+    summary: >-
+      RouterOS v7 rewrote routing and BGP/OSPF engines: custom routing tables require explicit
+      '/routing/table add ... fib', OSPF uses interface-templates, and BGP splits peers into template/connection/session.
+    cli_template: |
+      # RouterOS v7 explicit routing table creation (required before /ip/route routing-table=)
+      /routing/table/add name=ISP2-ONLY fib
+      # RouterOS v7 routing rules (moved from /ip/route/rule in v6)
+      /routing/rule/add src-address=192.168.20.0/24 action=lookup table=ISP2-ONLY
+      # Inspect unified RIB across v7
+      /routing/route/print
+    verification_commands:
+      - /system/package/update/print
+      - /routing/table/print
+      - /routing/route/print
+    rollback_commands:
+      - /routing/table/remove [find name=ISP2-ONLY]
+    warnings:
+      - Legacy v6 OSPF network commands and /routing/bgp/peer CLI menus do not exist in RouterOS v7.
+    citations:
+      - title: MikroTik RouterOS v7 Upgrading and Routing Overview
+        url: https://help.mikrotik.com/docs/
+
+  - topic_id: vlan_l2
+    title: Single-Bridge Hardware Offloaded VLAN Filtering
+    category: vlan_l2
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: RouterOS 7.x
+    firmware_scope: RouterOS 6.41+ / 7.x
+    summary: >-
+      Configure bridge with vlan-filtering=no first, map access PVIDs and trunk ports, include bridge
+      itself in tagged list for L3 SVIs, and flip vlan-filtering=yes last.
+    cli_template: |
+      # Step 1: Bridge created with vlan-filtering=no to avoid mgmt lockout
+      /interface/bridge/add name=bridge vlan-filtering=no
+      # Step 2: Port roles (access vs trunk)
+      /interface/bridge/port/add bridge=bridge interface=ether2 pvid=10 frame-types=admit-only-untagged-and-priority-tagged
+      /interface/bridge/port/add bridge=bridge interface=ether3 frame-types=admit-only-vlan-tagged
+      # Step 3: VLAN membership (include bridge CPU port as tagged for SVI routing)
+      /interface/bridge/vlan/add bridge=bridge tagged=bridge,ether3 untagged=ether2 vlan-ids=10
+      # Step 4: Activate filtering once verified
+      /interface/bridge/set bridge vlan-filtering=yes
+    verification_commands:
+      - /interface/bridge/print
+      - /interface/bridge/vlan/print
+      - /interface/bridge/host/print
+    rollback_commands:
+      - /interface/bridge/set bridge vlan-filtering=no
+    warnings:
+      - Omitting 'bridge' from the tagged list blocks all L3 SVI traffic (DHCP, gateway ARP, Winbox/SSH on that VLAN).
+    citations:
+      - title: MikroTik Bridge VLAN Filtering Documentation
+        url: https://help.mikrotik.com/docs/
+
+  - topic_id: svi_l3
+    title: Logical VLAN Interfaces & IP Gateway Addressing
+    category: svi_l3
+    skill_ids:
+      - network-deployment
+    os_family: RouterOS 6.x / 7.x
+    firmware_scope: RouterOS 6.x / 7.x
+    summary: >-
+      Create logical /interface/vlan interfaces bound to the master bridge and attach /ip/address
+      CIDR gateways.
+    cli_template: |
+      /interface/vlan/add name=vlan10-data vlan-id=10 interface=bridge
+      /ip/address/add address=192.168.10.1/24 interface=vlan10-data network=192.168.10.0
+    verification_commands:
+      - /interface/vlan/print
+      - /ip/address/print
+    rollback_commands:
+      - /ip/address/remove [find interface=vlan10-data]
+      - /interface/vlan/remove [find name=vlan10-data]
+    warnings:
+      - Attach /interface/vlan to the bridge interface when Bridge VLAN Filtering is enabled, not directly to slave bridge ports.
+    citations:
+      - title: MikroTik VLAN Interfaces and IP Addressing Guide
+        url: https://help.mikrotik.com/docs/
+
+  - topic_id: lag_lacp
+    title: 802.3ad LACP Bonding Interfaces
+    category: lag_lacp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: RouterOS 6.x / 7.x
+    firmware_scope: RouterOS 6.x / 7.x
+    summary: >-
+      Aggregate dual uplink interfaces using mode=802.3ad with layer-2-and-3 hash policy before
+      attaching the bond as a single bridge trunk port.
+    cli_template: |
+      /interface/bonding/add name=bond-uplink slaves=sfp-sfpplus1,sfp-sfpplus2 mode=802.3ad lacp-rate=1sec transmit-hash-policy=layer-2-and-3
+      /interface/bridge/port/add bridge=bridge interface=bond-uplink frame-types=admit-only-vlan-tagged
+    verification_commands:
+      - /interface/bonding/monitor bond-uplink once
+      - /interface/bonding/print detail
+    rollback_commands:
+      - /interface/bonding/remove [find name=bond-uplink]
+    warnings:
+      - On CRS3xx switches, L3/L2 hardware offload applies only if all bond slaves reside on the same switch chip.
+    citations:
+      - title: MikroTik Bonding and Link Aggregation Documentation
+        url: https://help.mikrotik.com/docs/
+
+  - topic_id: dhcp
+    title: Complete Three-Part RouterOS DHCP Server Chain
+    category: dhcp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: RouterOS 6.x / 7.x
+    firmware_scope: RouterOS 6.x / 7.x
+    summary: >-
+      RouterOS requires all three objects together: /ip/pool/add, /ip/dhcp-server/add binding pool
+      to the VLAN interface, and /ip/dhcp-server/network/add supplying gateway and DNS options.
+    cli_template: |
+      /ip/pool/add name=pool-v10 ranges=192.168.10.10-192.168.10.250
+      /ip/dhcp-server/add name=dhcp-v10 interface=vlan10-data address-pool=pool-v10 lease-time=1d disabled=no
+      /ip/dhcp-server/network/add address=192.168.10.0/24 gateway=192.168.10.1 dns-server=192.168.10.1
+    verification_commands:
+      - /ip/dhcp-server/print detail
+      - /ip/dhcp-server/lease/print
+      - /ip/pool/print
+    rollback_commands:
+      - /ip/dhcp-server/remove [find name=dhcp-v10]
+    warnings:
+      - Omitting '/ip/dhcp-server/add' leaves clients without any lease offer even if pools and networks are configured.
+    citations:
+      - title: MikroTik RouterOS DHCP Server Documentation
+        url: https://help.mikrotik.com/docs/
+
+  - topic_id: wan_pppoe
+    title: Fiber FTTH VLAN-Tagged PPPoE Client WAN
+    category: wan_pppoe
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: RouterOS 6.x / 7.x
+    firmware_scope: RouterOS 6.x / 7.x
+    summary: >-
+      Create optional ISP VLAN sub-interface on WAN ether1 and dial PPPoE referencing NEA Vault
+      credentials with max-mtu 1492.
+    cli_template: |
+      /interface/vlan/add name=vlan35-wan vlan-id=35 interface=ether1
+      /interface/pppoe-client/add name=pppoe-out1 interface=vlan35-wan user="<PPPOE_USER>" password="<PPPOE_PASSWORD_REF>" add-default-route=yes use-peer-dns=no max-mtu=1492 disabled=no
+    verification_commands:
+      - /interface/pppoe-client/monitor pppoe-out1 once
+      - /interface/pppoe-client/print
+    rollback_commands:
+      - /interface/pppoe-client/disable [find name=pppoe-out1]
+    warnings:
+      - Verify whether ISP delivers PPPoE tagged (commonly VLAN 35) or untagged directly on ether1.
+    citations:
+      - title: MikroTik RouterOS PPPoE Client Documentation
+        url: https://help.mikrotik.com/docs/
+
+  - topic_id: nat_firewall
+    title: Source NAT Masquerade & FastTrack Connection Filter
+    category: nat_firewall
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: RouterOS 7.x
+    firmware_scope: RouterOS 6.30+ / 7.x
+    summary: >-
+      Apply srcnat masquerade out PPPoE WAN, accept established/related traffic with FastTrack for
+      line-rate throughput, and drop unsolicited WAN input traffic.
+    cli_template: |
+      /ip/firewall/nat/add chain=srcnat out-interface=pppoe-out1 action=masquerade
+      /ip/firewall/filter/add chain=forward action=fasttrack-connection connection-state=established,related hw-offload=yes comment="FastTrack established LAN flows"
+      /ip/firewall/filter/add chain=forward action=accept connection-state=established,related,untracked
+      /ip/firewall/filter/add chain=input action=accept connection-state=established,related,untracked
+      /ip/firewall/filter/add chain=input in-interface=pppoe-out1 action=drop comment="Drop unsolicited WAN input"
+    verification_commands:
+      - /ip/firewall/nat/print stats
+      - /ip/firewall/filter/print stats
+      - /ip/firewall/connection/print count-only
+    rollback_commands:
+      - /ip/firewall/filter/disable [find action=fasttrack-connection]
+    warnings:
+      - Exclude IPsec tunnels and QoS-queued subnets before FastTrack because fasttracked packets bypass queue trees and raw mangle marks.
+    citations:
+      - title: MikroTik Firewall Filter, NAT and FastTrack Documentation
+        url: https://help.mikrotik.com/docs/
+
+  - topic_id: routing_v7
+    title: RouterOS v7 Static Routes, OSPFv2 Templates & BGP Sessions
+    category: routing
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: RouterOS 7.x
+    firmware_scope: RouterOS 7.x
+    summary: >-
+      Configure OSPF instance/area/interface-template hierarchy and script-style routing filters
+      introduced cleanly in RouterOS v7.
+    cli_template: |
+      /routing/ospf/instance/add name=ospf-v2 router-id=1.1.1.1 version=2
+      /routing/ospf/area/add name=backbone area-id=0.0.0.0 instance=ospf-v2
+      /routing/ospf/interface-template/add area=backbone networks=192.168.10.0/24 passive=yes
+      /routing/ospf/interface-template/add area=backbone networks=10.255.0.0/30 type=ptp
+    verification_commands:
+      - /routing/ospf/neighbor/print
+      - /routing/route/print where ospf
+    rollback_commands:
+      - /routing/ospf/instance/remove [find name=ospf-v2]
+    warnings:
+      - Setting type=ptp on point-to-point fiber links avoids DR/BDR election delays during convergence.
+    citations:
+      - title: MikroTik RouterOS v7 OSPF and BGP Routing Reference
+        url: https://help.mikrotik.com/docs/
+
+  - topic_id: hardening_diagnostics
+    title: Management Surface Hardening & Live Diagnostics
+    category: diagnostics
+    skill_ids:
+      - incident-investigation
+      - network-deployment
+    os_family: RouterOS 6.x / 7.x
+    firmware_scope: RouterOS 6.x / 7.x
+    summary: >-
+      Disable plaintext telnet/http/ftp services, restrict SSH/Winbox management subnets, and use
+      read-only monitoring tools (/tool/torch, /log/print) during incidents.
+    cli_template: |
+      /ip/service/set telnet disabled=yes
+      /ip/service/set ftp disabled=yes
+      /ip/service/set www disabled=yes
+      /ip/service/set api disabled=yes
+      /ip/service/set ssh disabled=no address=192.168.10.0/24
+      /interface/print stats
+      /log/print
+      /tool/ping 1.1.1.1 count=4
+    verification_commands:
+      - /ip/service/print
+      - /ip/arp/print
+      - /interface/ethernet/print
+    rollback_commands:
+      - /ip/service/set ssh address=""
+    warnings:
+      - Never lock Winbox/SSH 'address=' before verifying your own management workstation source subnet.
+    citations:
+      - title: MikroTik Securing Your Router and Troubleshooting Tools Guide
+        url: https://help.mikrotik.com/docs/

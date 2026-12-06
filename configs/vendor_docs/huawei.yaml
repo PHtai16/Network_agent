@@ -1,0 +1,325 @@
+vendor: huawei
+display_name: Huawei Versatile Routing Platform (VRP 5 / VRP 8)
+wave: 2
+driver_status: NOT_IMPLEMENTED
+os_families:
+  - Huawei VRP 5 (S-Switch / AR Router)
+  - Huawei VRP 8 CloudEngine
+commit_model: >-
+  VRP 5 applies commands immediately upon Enter and requires 'save' to persist across reboot.
+  VRP 8 CloudEngine defaults to two-phase candidate commit inside 'system-view' ([~HUAWEI] -> commit).
+save_commands:
+  - save
+safe_rollback_mechanism: >-
+  On VRP 8 CloudEngine, preview pending edits with 'display configuration candidate changes',
+  test risk changes using 'commit trial <seconds>' (auto-reverts unless confirmed by 'commit'),
+  or revert committed history via 'rollback configuration to commit-id <id>' / 'rollback configuration last 1'.
+management_lockout_warnings:
+  - VRP 5 executes ACL, interface shutdown, and VTY changes immediately without trial commit; always schedule reboot/archive protection or maintain console access.
+  - Some VRP versions replace 'password cipher' with 'password irreversible-cipher' for local AAA users.
+  - PPPoE dialer MTU should stay capped at 1492 or lower with TCP MSS clamping around 1452.
+unresolved_caveats:
+  - Classic VRP 5 Catalyst-style switch models do not support 'commit trial'; trial commit applies to VRP 8 CloudEngine switches and routers.
+topics:
+  - topic_id: commit_rollback
+    title: VRP 8 Two-Phase Commit, Trial Auto-Rollback & VRP 5 Save
+    category: commit_rollback
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: VRP 8 CloudEngine / VRP 5
+    firmware_scope: VRP 5 / VRP 8
+    summary: >-
+      Stage candidate edits on VRP 8 with 'system-view', validate via 'commit trial 300', confirm
+      with 'commit', or roll back via commit-id; persist startup configuration with 'save'.
+    cli_template: |
+      # VRP 8 CloudEngine two-phase candidate workflow
+      system-view
+      display configuration candidate changes
+      commit trial 300
+      # Confirm after verifying SSH/routing stability:
+      commit
+      return
+      save
+      # Emergency VRP 8 rollback:
+      # display configuration commit list
+      # rollback configuration last 1
+    verification_commands:
+      - display configuration commit list
+      - display current-configuration
+      - display saved-configuration
+    rollback_commands:
+      - abort trial
+      - rollback configuration last 1
+    warnings:
+      - Leaving 'system-view' on VRP 8 without running 'commit' discards staged edits if you confirm quit.
+    citations:
+      - title: Huawei CloudEngine VRP 8 Configuration Management and Rollback Guide
+        url: https://support.huawei.com/enterprise/
+
+  - topic_id: version_differences
+    title: Huawei VRP 5 Immediate Execution vs VRP 8 Two-Phase Modes
+    category: version_differences
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: VRP 5 vs VRP 8
+    firmware_scope: VRP 5.x / VRP 8.x
+    summary: >-
+      Compare VRP 5 immediate view '[HUAWEI]' against VRP 8 staged candidate prompt '[~HUAWEI]'
+      and immediate override option 'system-view immediately'.
+    cli_template: |
+      # Enter VRP 8 in two-phase mode (default):
+      system-view
+      # Optional VRP 8 legacy immediate mode:
+      # system-view immediately
+      display version
+    verification_commands:
+      - display version
+      - display startup
+    rollback_commands:
+      - quit
+    warnings:
+      - Using 'system-view immediately' disables two-phase candidate rollback safety during that session.
+    citations:
+      - title: Huawei VRP System View and CLI Difference Reference
+        url: https://support.huawei.com/enterprise/
+
+  - topic_id: vlan_l2
+    title: Batch VLAN Creation & Access / Trunk / Hybrid Ports
+    category: vlan_l2
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: VRP 5 / VRP 8
+    firmware_scope: VRP 5 / VRP 8
+    summary: >-
+      Create multiple VLANs via 'vlan batch' and configure access or trunk interfaces cleanly.
+    cli_template: |
+      system-view
+       vlan batch 10 20 99
+       interface GigabitEthernet0/0/10
+        port link-type access
+        port default vlan 10
+        quit
+       interface GigabitEthernet0/0/24
+        port link-type trunk
+        port trunk allow-pass vlan 10 20 99
+        quit
+    verification_commands:
+      - display vlan
+      - display port vlan
+    rollback_commands:
+      - undo port trunk allow-pass vlan 10 20
+      - undo vlan batch 10 20
+    warnings:
+      - Huawei hybrid ports differ from trunks; specify 'port link-type trunk' explicitly for standard 802.1Q uplinks.
+    citations:
+      - title: Huawei VRP VLAN and Link-Type Configuration Guide
+        url: https://support.huawei.com/enterprise/
+
+  - topic_id: svi_l3
+    title: Vlanif Layer 3 Gateway Interface
+    category: svi_l3
+    skill_ids:
+      - network-deployment
+    os_family: VRP 5 / VRP 8
+    firmware_scope: VRP 5 / VRP 8
+    summary: >-
+      Create logical Vlanif interfaces and bind gateway IPv4 prefix lengths.
+    cli_template: |
+      system-view
+       interface Vlanif10
+        description DATA_GATEWAY
+        ip address 192.168.10.1 255.255.255.0
+        quit
+    verification_commands:
+      - display ip interface brief
+    rollback_commands:
+      - undo interface Vlanif10
+    warnings:
+      - Vlanif transitions up only when the VLAN exists and at least one member port carrying that VLAN is physically up.
+    citations:
+      - title: Huawei VRP Vlanif Inter-VLAN Routing Guide
+        url: https://support.huawei.com/enterprise/
+
+  - topic_id: lag_lacp
+    title: Eth-Trunk Static LACP Link Aggregation
+    category: lag_lacp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: VRP 5 / VRP 8
+    firmware_scope: VRP 5 / VRP 8
+    summary: >-
+      Configure logical Eth-Trunk with 'mode lacp-static' and bind clean member interfaces.
+    cli_template: |
+      system-view
+       interface Eth-Trunk1
+        mode lacp-static
+        port link-type trunk
+        port trunk allow-pass vlan 10 20
+        quit
+       interface GigabitEthernet0/0/1
+        eth-trunk 1
+        quit
+       interface GigabitEthernet0/0/2
+        eth-trunk 1
+        quit
+    verification_commands:
+      - display eth-trunk 1
+    rollback_commands:
+      - undo interface Eth-Trunk1
+    warnings:
+      - Note that 'mode lacp-static' on Huawei VRP denotes active LACP negotiation (equivalent to IEEE 802.3ad LACP mode on other vendors).
+    citations:
+      - title: Huawei VRP Eth-Trunk LACP Configuration Guide
+        url: https://support.huawei.com/enterprise/
+
+  - topic_id: dhcp
+    title: Huawei Global IP Pool DHCP Server
+    category: dhcp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: VRP 5 / VRP 8
+    firmware_scope: VRP 5 / VRP 8
+    summary: >-
+      Enable global DHCP service, create an 'ip pool' block, exclude static hosts, and activate
+      'dhcp select global' on the target Vlanif gateway.
+    cli_template: |
+      system-view
+       dhcp enable
+       ip pool POOL_VLAN10
+        network 192.168.10.0 mask 255.255.255.0
+        gateway-list 192.168.10.1
+        dns-list 192.168.10.1
+        excluded-ip-address 192.168.10.2 192.168.10.10
+        lease day 1
+        quit
+       interface Vlanif10
+        dhcp select global
+        quit
+    verification_commands:
+      - display ip pool name POOL_VLAN10 all
+    rollback_commands:
+      - undo ip pool POOL_VLAN10
+    warnings:
+      - Both global 'dhcp enable' and per-Vlanif 'dhcp select global' must be enabled for leases to issue.
+    citations:
+      - title: Huawei VRP DHCP Server Global Pool Guide
+        url: https://support.huawei.com/enterprise/
+
+  - topic_id: wan_pppoe_nat
+    title: AR Router Dialer PPPoE Client & Easy-IP Outbound NAT
+    category: wan_pppoe
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: VRP AR Router
+    firmware_scope: VRP 5 / VRP 8
+    summary: >-
+      Bind Dialer0 PPPoE session to WAN Ethernet, match LAN subnet via basic ACL 2000, apply Easy-IP
+      'nat outbound 2000', and point static default route to Dialer0.
+    cli_template: |
+      system-view
+       acl number 2000
+        rule 5 permit source 192.168.10.0 0.0.0.255
+        quit
+       dialer-rule
+        dialer-rule 1 ip permit
+        quit
+       interface Dialer0
+        link-protocol ppp
+        ppp chap user <PPPOE_USER>
+        ppp chap password cipher <PPPOE_PASSWORD_REF>
+        ip address ppp-negotiate
+        dialer user <PPPOE_USER>
+        dialer bundle 1
+        dialer-group 1
+        nat outbound 2000
+        mtu 1492
+        quit
+       interface GigabitEthernet0/0/0
+        pppoe-client dial-bundle-number 1
+        quit
+       ip route-static 0.0.0.0 0.0.0.0 Dialer0
+    verification_commands:
+      - display pppoe-client session summary
+      - display nat session all
+    rollback_commands:
+      - undo ip route-static 0.0.0.0 0.0.0.0 Dialer0
+    warnings:
+      - Verify 'display pppoe-client session summary' shows state UP before testing NAT egress.
+    citations:
+      - title: Huawei AR Router PPPoE Client and NAT Easy-IP Guide
+        url: https://support.huawei.com/enterprise/
+
+  - topic_id: routing
+    title: Static Default Route & Single-Area OSPFv2
+    category: routing
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: VRP 5 / VRP 8
+    firmware_scope: VRP 5 / VRP 8
+    summary: >-
+      Configure static routes with 'ip route-static' or OSPFv2 area networks with silent-interface
+      for stub LAN VLANs.
+    cli_template: |
+      system-view
+       ip route-static 0.0.0.0 0.0.0.0 10.255.0.2
+       ospf 1 router-id 1.1.1.1
+        silent-interface Vlanif10
+        area 0.0.0.0
+         network 192.168.10.0 0.0.0.255
+         network 10.255.0.0 0.0.0.3
+         quit
+        quit
+    verification_commands:
+      - display ip routing-table
+      - display ospf peer brief
+    rollback_commands:
+      - undo ospf 1
+    warnings:
+      - Use wildcard masks (e.g., 0.0.0.255) inside OSPF 'network' statements, unlike Vlanif subnet masks.
+    citations:
+      - title: Huawei VRP Static Route and OSPF Configuration Guide
+        url: https://support.huawei.com/enterprise/
+
+  - topic_id: hardening_diagnostics
+    title: STELNET SSHv2 Hardening & Read-Only Diagnostics
+    category: hardening
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: VRP 5 / VRP 8
+    firmware_scope: VRP 5 / VRP 8
+    summary: >-
+      Enable SSH server (stelnet), configure AAA local user with cipher placeholder, restrict VTY
+      to SSH only, and diagnose interfaces cleanly.
+    cli_template: |
+      system-view
+       stelnet server enable
+       aaa
+        local-user <ADMIN_USER> password irreversible-cipher <VAULT_SECRET>
+        local-user <ADMIN_USER> privilege level 15
+        local-user <ADMIN_USER> service-type ssh
+        quit
+       ssh user <ADMIN_USER> authentication-type password
+       ssh user <ADMIN_USER> service-type stelnet
+       user-interface vty 0 4
+        authentication-mode aaa
+        protocol inbound ssh
+        quit
+    verification_commands:
+      - display ssh server status
+      - display interface brief
+      - display logbuffer
+    rollback_commands:
+      - undo user-interface vty 0 4
+    warnings:
+      - On VRP 8 switches connecting SSH from management interfaces, also permit SSH source interface or management ACL cleanly.
+    citations:
+      - title: Huawei VRP SSH STELNET and AAA Security Hardening Guide
+        url: https://support.huawei.com/enterprise/

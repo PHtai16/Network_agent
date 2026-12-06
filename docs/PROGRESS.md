@@ -375,6 +375,11 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 2026-12-06 | `P13.01-P13.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 13 Learning & Knowledge Engine: `KnowledgeService` 4 trạng thái (`EXPERIMENTAL -> OBSERVED -> VERIFIED -> DEPRECATED`), `KnowledgeSanitizer`, phát hiện stale bảo toàn lịch sử, tích hợp `AdaptiveInvestigationEngine` + `ConfigurationEngineService` + `NEAMCPServer` + `/api/v1/knowledge*` + `KnowledgeView`; full suite 51/51 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 156 file, `vite build` sạch | `ae50d12` |
 | 2026-12-06 | `P14.01-P14.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 14 Hardening & Windows Portable Bundle: `_parse_checkpoint`, `apps/api/cli.py`, `scripts/*_windows.ps1`, 3 tài liệu vận hành (`16/16`), 11 kiểm tra Security Audit, 8 tình huống Recovery, hiệu năng 25 thiết bị và nghiệm thu đầu cuối `STAGE-A` đến `STAGE-J`; full suite 55/55 PASS (23.56s), `ruff` 0 lỗi, `mypy` 0 lỗi trên 158 file, `vite build` sạch, Alembic round-trip sạch | `493c0a1` |
 
+### Mở rộng Tài liệu Cấu hình CLI 8 Hãng (Post-Phase 14)
+
+- **Phạm vi**: Nạp bộ tham chiếu CLI chính thức cho toàn bộ 8 hãng tại `configs/vendor_docs/*.yaml` (68 chuyên đề) và `docs/vendors/*.md` (Wave 1: Cisco, MikroTik, Fortinet; Wave 2 chỉ tham chiếu giữ `NOT_IMPLEMENTED`: Juniper, Huawei, Aruba, TP-Link, Ruijie).
+- **Nạp tuần tự & Truy xuất trực tiếp**: `VendorDocLoader` nạp idempotent từng hãng vào `knowledge_items` ở trạng thái `OBSERVED` qua `--seed-vendor-docs` hoặc `POST /api/v1/vendor-docs/ingest` (không tự nâng lên `VERIFIED`, không vượt rào phê duyệt L0-L3), đồng thời nối trực tiếp vào `ConfigurationEngineService`, `AdaptiveInvestigationEngine`, `NativeChatService`, `AiToolRegistry`, `NEAMCPServer`, REST `/api/v1/vendor-docs*`, SDK và `KnowledgeView`.
+
 ### Cảnh báo kỹ thuật và Blockers đang mở
 
 - **Chưa kiểm chứng Simulator và Thiết bị vật lý**: Chưa có môi trường GNS3/EVE-NG và thiết bị thật nên `TEST-SIMULATOR`, `TEST-PHYSICAL` cùng cột `SIMULATOR_VERIFIED` và `PHYSICAL_DEVICE_VERIFIED` giữ nguyên trạng thái `PENDING`. Các hãng Đợt 2 (`TP-Link`, `Juniper`, `Huawei`, `Ruijie`, `Aruba`) giữ trạng thái `NOT_IMPLEMENTED`.

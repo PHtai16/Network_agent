@@ -24,7 +24,7 @@ Toan bo REST API va WebSocket cua NEA nam tai Layer 2 (`apps/api/main.py`) va uy
 | 8. Approvals & Deployment | `GET/POST /api/v1/projects/{id}/approvals`, `POST .../approvals/{id}/decide`, `GET/POST .../deployments` | Kiem duyet L0-L3, vo hieu token khi doi config, Deployment Engine có idempotency |
 | 9. Validation & Recovery | `GET .../validations`, `POST .../validations/run`, `GET .../recovery/history`, `POST .../recovery/eligibility`, `.../rollback`, `.../snapshots` | Kiem thu 6 nhom/5 trang thai, danh gia rollback va Manual Recovery Guide |
 | 10. Documentation & AI | `GET .../documentation/preview`, `POST .../documentation/export`, `GET .../exports`, `.../download`, `GET/POST /api/v1/ai/providers`, `GET .../context`, `GET/POST .../chat/messages`, `GET /api/v1/skills`, `GET /api/v1/skills/{id}`, `POST/GET .../skill-runs` | Bao cao 14 hang muc, 7 dinh dang xuat, Native AI Chat, Model Adapter va Core Skills |
-| 11. Knowledge & Audit | `GET/POST /api/v1/knowledge`, `GET /api/v1/knowledge/retrieve`, `POST .../evidence`, `.../promote`, `.../detect-stale`, `GET /api/v1/projects/{id}/audit` | Tri thuc 4 trang thai theo Skill/vendor/model/firmware va Audit Trail |
+| 11. Knowledge & Audit | `GET/POST /api/v1/knowledge`, `GET /api/v1/knowledge/retrieve`, `POST .../evidence`, `.../promote`, `.../detect-stale`, `GET /api/v1/vendor-docs`, `GET /api/v1/vendor-docs/search`, `GET /api/v1/vendor-docs/{vendor}`, `POST /api/v1/vendor-docs/ingest`, `GET /api/v1/projects/{id}/audit` | Tri thuc 4 trang thai theo Skill/vendor/model/firmware, bo tai lieu CLI 8 hang (`OBSERVED`) va Audit Trail |
 
 ## 3. WebSocket Live Events
 

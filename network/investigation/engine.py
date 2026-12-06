@@ -14,11 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from core.exceptions import NotFoundError
-from database.models.entities import InvestigationHypothesisModel, ProjectModel
+from database.models.entities import DeviceModel, InvestigationHypothesisModel, ProjectModel
 from database.session import session_scope
 
 if TYPE_CHECKING:
     from ai.knowledge.service import KnowledgeService
+    from ai.knowledge.vendor_docs import VendorDocLoader
 
 
 class HypothesisStatus(StrEnum):
@@ -79,6 +80,7 @@ class InvestigationReport(BaseModel):
     eliminated_hypotheses: list[HypothesisRecord] = Field(default_factory=list)
     observations: list[InvestigationProbeResult] = Field(default_factory=list)
     knowledge_hints: list[str] = Field(default_factory=list)
+    vendor_doc_references: list[str] = Field(default_factory=list)
 
 
 ProbeRunner = Callable[[str, InvestigationRequest], InvestigationProbeResult]
@@ -148,10 +150,12 @@ class AdaptiveInvestigationEngine:
         *,
         probe_graph: dict[str, _ProbeNodeSpec] | None = None,
         knowledge_service: KnowledgeService | None = None,
+        vendor_docs: VendorDocLoader | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._graph = probe_graph or _DEFAULT_PROBE_GRAPH
         self._knowledge = knowledge_service
+        self._vendor_docs = vendor_docs
 
     def run_investigation(
         self,
@@ -160,9 +164,14 @@ class AdaptiveInvestigationEngine:
         probe_runner: ProbeRunner,
     ) -> InvestigationReport:
         """Execute adaptive evidence loop and persist verified/eliminated/inconclusive findings."""
+        matched_vendor: str | None = None
         with session_scope(self._session_factory) as db:
             if db.get(ProjectModel, request.project_id) is None:
                 raise NotFoundError(f"Project not found: {request.project_id}")
+            if request.seed_device_ids:
+                first_dev = db.get(DeviceModel, request.seed_device_ids[0])
+                if first_dev is not None and first_dev.project_id == request.project_id:
+                    matched_vendor = first_dev.vendor.strip().lower()
 
         initial_probe = self._select_initial_probe(request.symptom)
         queue: deque[str] = deque([initial_probe])
@@ -265,6 +274,34 @@ class AdaptiveInvestigationEngine:
             )
             hints = [f"[{item.vendor}/{item.model}] {item.content}" for item in verified_items]
 
+        doc_refs: list[str] = []
+        if self._vendor_docs is not None:
+            from ai.knowledge.vendor_docs import detect_vendors_in_text
+
+            if not matched_vendor or matched_vendor in {"unknown", ""}:
+                detected = detect_vendors_in_text(request.symptom)
+                matched_vendor = detected[0] if detected else None
+            doc_hits = self._vendor_docs.search_topics(
+                vendor=matched_vendor,
+                query=request.symptom,
+                skill_id="incident-investigation",
+                limit=4,
+            )
+            if not doc_hits and matched_vendor:
+                doc_hits = self._vendor_docs.search_topics(
+                    vendor=matched_vendor,
+                    skill_id="incident-investigation",
+                    limit=3,
+                )
+            doc_refs = [
+                (
+                    f"[DOC:{hit.vendor}:{hit.topic_id}] ({hit.os_family}) "
+                    f"{hit.title} | Verify: {'; '.join(hit.verification_commands[:3])} "
+                    "[OFFICIAL_VENDOR_DOC | NOT_HARDWARE_VERIFIED]"
+                )
+                for hit in doc_hits
+            ]
+
         return InvestigationReport(
             project_id=request.project_id,
             symptom=request.symptom,
@@ -277,6 +314,7 @@ class AdaptiveInvestigationEngine:
             eliminated_hypotheses=eliminated,
             observations=observations,
             knowledge_hints=hints,
+            vendor_doc_references=doc_refs,
         )
 
     def list_hypotheses(self, project_id: str) -> list[HypothesisRecord]:

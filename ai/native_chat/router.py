@@ -20,6 +20,10 @@ _SKILL_CMD_RE = re.compile(
     r"^(?:/skill|run\s+skill)\s+(incident-investigation|network-deployment)\b(?:\s+(.*))?$",
     re.IGNORECASE,
 )
+_VENDOR_DOC_CMD_RE = re.compile(
+    r"^(?:vendor\s+docs?|cli\s+ref(?:erence)?|/doc)\s+([a-z0-9_-]+)(?:\s+(.*))?$",
+    re.IGNORECASE,
+)
 
 
 class DeterministicRouteResult(BaseModel):
@@ -110,6 +114,75 @@ class DeterministicTaskRouter:
                 route_kind="skill_catalog",
                 reply=f"Registered Skills ({len(skills)}): {names}.",
                 data={"count": len(skills), "skills": skills},
+            )
+
+        if lower in {
+            "list vendor docs",
+            "show vendor docs",
+            "vendor docs",
+            "supported vendor docs",
+        }:
+            res = self._tools.invoke(
+                tool_name="list_vendor_docs",
+                bound_project_id=project_id,
+                arguments={},
+                actor="native_chat_router",
+            )
+            vendors = res.data.get("vendors", [])
+            summary_list = ", ".join(
+                f"{v['vendor']} (Wave {v['wave']}, {v['topic_count']} topics, {v['driver_status']})"
+                for v in vendors
+            )
+            return DeterministicRouteResult(
+                handled=True,
+                route_kind="vendor_doc_catalog",
+                tool_used="list_vendor_docs",
+                reply=f"Loaded Vendor CLI Docs ({len(vendors)}): {summary_list or 'none'}.",
+                data=res.data,
+            )
+
+        vdoc_match = _VENDOR_DOC_CMD_RE.match(text)
+        if vdoc_match:
+            vendor_arg = vdoc_match.group(1).strip()
+            query_arg = (vdoc_match.group(2) or "").strip() or None
+            from core.exceptions import NotFoundError
+
+            try:
+                res = self._tools.invoke(
+                    tool_name="lookup_vendor_docs",
+                    bound_project_id=project_id,
+                    arguments={"vendor": vendor_arg, "query": query_arg, "limit": 3},
+                    actor="native_chat_router",
+                )
+            except NotFoundError as exc:
+                return DeterministicRouteResult(
+                    handled=True,
+                    route_kind="vendor_doc_lookup",
+                    tool_used="lookup_vendor_docs",
+                    reply=str(exc),
+                    data={"count": 0, "hits": []},
+                )
+            hits = res.data.get("hits", [])
+            v_summary = res.data.get("vendor_summary") or {}
+            lines = [
+                f"[{v_summary.get('display_name', vendor_arg)} | "
+                f"Driver: {v_summary.get('driver_status', 'unknown')} | "
+                f"Commit: {v_summary.get('commit_model', '')}]"
+            ]
+            if not hits:
+                lines.append("No matching topics found for that query.")
+            else:
+                for h in hits:
+                    lines.append(f"\n### {h['topic_id']} ({h['os_family']}): {h['title']}")
+                    lines.append(h["cli_template"])
+                    if h.get("verification_commands"):
+                        lines.append("Verify: " + "; ".join(h["verification_commands"]))
+            return DeterministicRouteResult(
+                handled=True,
+                route_kind="vendor_doc_lookup",
+                tool_used="lookup_vendor_docs",
+                reply="\n".join(lines),
+                data=res.data,
             )
 
         crud_map: tuple[tuple[tuple[str, ...], str, str], ...] = (

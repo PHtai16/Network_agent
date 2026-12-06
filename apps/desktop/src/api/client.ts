@@ -444,6 +444,37 @@ export interface KnowledgeItemDTO {
   evidences: KnowledgeEvidenceDTO[];
 }
 
+export interface VendorDocSummaryDTO {
+  vendor: string;
+  display_name: string;
+  wave: 1 | 2;
+  driver_status: "OFFLINE_INTEGRATION_VERIFIED" | "NOT_IMPLEMENTED";
+  os_families: string[];
+  commit_model: string;
+  save_commands: string[];
+  safe_rollback_mechanism: string;
+  topic_count: number;
+  categories: string[];
+}
+
+export interface VendorIngestReportDTO {
+  vendor: string;
+  topic_count: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  knowledge_status: string;
+}
+
+export interface VendorCorpusIngestReportDTO {
+  vendor_order: string[];
+  reports: VendorIngestReportDTO[];
+  total_topics: number;
+  total_created: number;
+  total_updated: number;
+  total_skipped: number;
+}
+
 export interface RecoveryRecordDTO {
   id: string;
   project_id: string;
@@ -764,6 +795,12 @@ export const neaApi = {
       "/api/v1/knowledge/detect-stale",
       { method: "POST", body: JSON.stringify(payload) }
     ),
+  listVendorDocs: () => requestJson<VendorDocSummaryDTO[]>("/api/v1/vendor-docs"),
+  ingestVendorDocs: (payload?: { vendors?: string[]; actor?: string }) =>
+    requestJson<VendorCorpusIngestReportDTO>("/api/v1/vendor-docs/ingest", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
 };
 
 export function buildEventsWebSocketUrl(projectId: string): string {

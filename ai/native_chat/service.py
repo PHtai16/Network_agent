@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from ai.knowledge.vendor_docs import VendorDocLoader, detect_vendors_in_text
 from ai.model_adapter.models import ModelRequest
 from ai.model_adapter.registry import ModelAdapterRegistry, ModelProviderError
 from ai.native_chat.router import DeterministicTaskRouter
@@ -62,6 +63,7 @@ class NativeChatService:
         redactor: SecretRedactor,
         audit_service: AuditLogService | None = None,
         event_bus: EventBus | None = None,
+        vendor_docs: VendorDocLoader | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._models = model_registry
@@ -71,6 +73,7 @@ class NativeChatService:
         self._redactor = redactor
         self._audit = audit_service
         self._event_bus = event_bus
+        self._vendor_docs = vendor_docs
 
     def list_messages(self, project_id: str, *, limit: int = 200) -> list[ChatMessageDTO]:
         """Return chronological chat history for ``project_id``."""
@@ -140,6 +143,26 @@ class NativeChatService:
                 "Services and Human Approval L0-L3; never advise bypassing approval.\n"
                 f"Project Context (redacted): {context_snapshot.model_dump_json()}"
             )
+            if self._vendor_docs is not None:
+                mentioned = detect_vendors_in_text(redacted_input)
+                if mentioned:
+                    excerpt_lines: list[str] = []
+                    for vend in mentioned[:2]:
+                        hits = self._vendor_docs.search_topics(
+                            vendor=vend,
+                            query=redacted_input,
+                            limit=2,
+                        )
+                        for hit in hits:
+                            excerpt_lines.append(
+                                f"[{hit.vendor}:{hit.topic_id} | Driver={hit.driver_status}] "
+                                f"{hit.title}: {hit.summary}\n{hit.cli_template.strip()}"
+                            )
+                    if excerpt_lines:
+                        system_prompt += (
+                            "\nOfficial Vendor CLI Reference (still gated by L0-L3 approval):\n"
+                            + "\n---\n".join(excerpt_lines)
+                        )
             try:
                 llm_called = True
                 model_resp = self._models.generate(

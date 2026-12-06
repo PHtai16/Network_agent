@@ -146,6 +146,53 @@ class KnowledgeService:
             )
         return dto
 
+    def update_doc_item(
+        self,
+        *,
+        item_id: str,
+        context: str,
+        content: str,
+        model: str | None = None,
+        firmware: str | None = None,
+        confidence: float = 0.75,
+        actor: str = "vendor_doc_loader",
+    ) -> KnowledgeItemDTO:
+        """Update an existing official-doc KnowledgeItem without altering promotion gates."""
+        if not context.strip() or not content.strip():
+            raise ValidationError("Vendor doc update requires non-empty context and content")
+        safe_context = self._sanitizer.sanitize_text(context, field_name="context")
+        safe_content = self._sanitizer.sanitize_text(content, field_name="content")
+        if not safe_context.startswith("[DOC:"):
+            raise ValidationError("update_doc_item is restricted to [DOC:*] seeded entries")
+
+        with session_scope(self._session_factory) as db:
+            row = db.get(KnowledgeItemModel, item_id)
+            if row is None:
+                raise NotFoundError(f"Knowledge item not found: {item_id}")
+            if row.status == KnowledgeStatus.VERIFIED.value:
+                raise ValidationError(
+                    "Cannot overwrite VERIFIED knowledge item via vendor doc loader"
+                )
+            row.context = safe_context
+            row.content = safe_content
+            row.model = (model or "generic").strip()
+            row.firmware = (firmware or "any").strip()
+            row.confidence = confidence
+            row.is_stale = False
+            row.version += 1
+            db.flush()
+
+        if self._audit is not None:
+            self._audit.record(
+                actor=actor,
+                action="knowledge.vendor_doc.updated",
+                resource_type="knowledge_item",
+                resource_id=item_id,
+                outcome="success",
+                details={"context": safe_context},
+            )
+        return self.get_item(item_id)
+
     def get_item(self, item_id: str) -> KnowledgeItemDTO:
         """Return one KnowledgeItem with all persisted evidence records."""
         with session_scope(self._session_factory) as db:

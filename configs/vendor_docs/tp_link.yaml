@@ -1,0 +1,234 @@
+vendor: tp-link
+display_name: TP-Link Omada / JetStream Managed Switches
+wave: 2
+driver_status: NOT_IMPLEMENTED
+os_families:
+  - TP-Link JetStream Standalone CLI
+  - TP-Link Omada SDN Controller-Adopted Switch
+commit_model: >-
+  Standalone CLI mode executes immediately in privileged configure mode and persists via
+  'copy running-config startup-config'. When adopted by an Omada SDN Controller, Controller
+  reprovisioning overwrites manual local CLI edits; use Controller CLI Profiles instead.
+save_commands:
+  - copy running-config startup-config
+safe_rollback_mechanism: >-
+  TP-Link JetStream/Omada CLI lacks native timed auto-rollback or two-phase commit; export
+  startup-config backup via TFTP/SCP/GUI before edits and verify out-of-band console recovery readiness.
+management_lockout_warnings:
+  - "CRITICAL PARADIGM CHECK: Verify whether the switch is standalone or adopted by an Omada Controller before pushing local CLI changes, because Controller sync overwrites local CLI state."
+  - "JetStream supports 'switchport mode general' alongside 'access' and 'trunk'; mixing 'general' PVID/tagged rules inconsistently drops management VLAN frames."
+  - "Enable SSH and generate RSA keys BEFORE disabling HTTP/Telnet management fallback."
+unresolved_caveats:
+  - Pure L2 JetStream models restrict SVI interfaces to management-only VLAN and omit static routing / L3 relay features present on L2+/L3 models.
+topics:
+  - topic_id: commit_rollback
+    title: Standalone Save vs Omada Controller Override Caveat
+    category: commit_rollback
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: JetStream Standalone / Omada
+    firmware_scope: Omada / JetStream Managed
+    summary: >-
+      Persist standalone changes with 'copy running-config startup-config' and always confirm
+      controller adoption status to prevent SDN reprovision drift.
+    cli_template: |
+      enable
+      configure
+      ! Standalone save (exit to privileged mode before copying):
+      exit
+      copy running-config startup-config
+    verification_commands:
+      - show system-info
+      - show running-config
+    rollback_commands:
+      - reload
+    warnings:
+      - Without native revert timers on JetStream switches, unsaved temporary test changes require careful 'reload' (only when no other unsaved state exists and OOB access is ready).
+    citations:
+      - title: TP-Link Omada and JetStream CLI Reference Guide
+        url: https://www.tp-link.com/support/
+
+  - topic_id: vlan_l2
+    title: JetStream Access, Trunk & General Switchport Modes
+    category: vlan_l2
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: TP-Link JetStream CLI
+    firmware_scope: JetStream L2 / L2+ / L3
+    summary: >-
+      Define VLANs globally and configure standard 'access'/'trunk' or JetStream 'general' port
+      modes with explicit PVID and tagged/untagged membership.
+    cli_template: |
+      enable
+      configure
+       vlan 10
+        name DATA
+        exit
+       vlan 20
+        name VOICE
+        exit
+       interface gigabitEthernet 1/0/10
+        switchport general allowed vlan 10 untagged
+        switchport general allowed vlan 20 tagged
+        switchport pvid 10
+        exit
+       interface gigabitEthernet 1/0/24
+        switchport mode trunk
+        switchport trunk allowed vlan 10,20
+        exit
+       exit
+    verification_commands:
+      - show vlan brief
+      - show interface switchport
+    rollback_commands:
+      - no vlan 10
+    warnings:
+      - Double-check interface naming convention across hardware models ('gigabitEthernet 1/0/1' vs 'two-gigabitEthernet').
+    citations:
+      - title: TP-Link JetStream 802.1Q VLAN Configuration Guide
+        url: https://www.tp-link.com/support/
+
+  - topic_id: svi_l3
+    title: Management / L3 SVI Interface Addressing
+    category: svi_l3
+    skill_ids:
+      - network-deployment
+    os_family: TP-Link JetStream L2+ / L3
+    firmware_scope: L2+ / L3 JetStream
+    summary: >-
+      Assign gateway IP addresses on VLAN interfaces in L2+/L3 switches.
+    cli_template: |
+      enable
+      configure
+       interface vlan 10
+        ip address 192.168.10.1 255.255.255.0
+        exit
+       exit
+    verification_commands:
+      - show ip interface
+    rollback_commands:
+      - no interface vlan 10
+    warnings:
+      - Verify hardware SKU supports multiple L3 VLAN interfaces before planning inter-VLAN routing on L2-only switches.
+    citations:
+      - title: TP-Link JetStream Layer 3 Interface Configuration Guide
+        url: https://www.tp-link.com/support/
+
+  - topic_id: lag_lacp
+    title: JetStream 802.3ad LACP Channel-Group
+    category: lag_lacp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: TP-Link JetStream CLI
+    firmware_scope: JetStream Managed
+    summary: >-
+      Bind physical port-range into an active LACP channel-group and apply trunk VLAN settings on
+      the logical port-channel.
+    cli_template: |
+      enable
+      configure
+       interface range gigabitEthernet 1/0/23 - 24
+        channel-group 1 mode active
+        exit
+       interface port-channel 1
+        switchport mode trunk
+        switchport trunk allowed vlan 10,20
+        exit
+       exit
+    verification_commands:
+      - show etherchannel summary
+      - show lacp internal
+    rollback_commands:
+      - no interface port-channel 1
+    warnings:
+      - Verify both switches agree on LACP active/passive roles and matching speed/duplex.
+    citations:
+      - title: TP-Link JetStream Link Aggregation (LACP) CLI Guide
+        url: https://www.tp-link.com/support/
+
+  - topic_id: dhcp
+    title: JetStream DHCP Relay Helper Configuration
+    category: dhcp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: TP-Link JetStream L2+ / L3
+    firmware_scope: L2+ / L3 JetStream
+    summary: >-
+      Enable global DHCP relay/service and specify helper-address targets on VLAN interfaces.
+    cli_template: |
+      enable
+      configure
+       service dhcp-relay
+       interface vlan 10
+        ip dhcp relay helper-address 192.168.100.10
+        exit
+       exit
+    verification_commands:
+      - show ip dhcp relay
+    rollback_commands:
+      - no service dhcp-relay
+    warnings:
+      - Enable DHCP Snooping trusted port flags on uplinks toward legitimate DHCP servers so client leases are not blocked.
+    citations:
+      - title: TP-Link JetStream DHCP Relay Configuration Guide
+        url: https://www.tp-link.com/support/
+
+  - topic_id: routing
+    title: Static Default Route on JetStream L2+ / L3
+    category: routing
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: TP-Link JetStream L2+ / L3
+    firmware_scope: L2+ / L3 JetStream
+    summary: >-
+      Configure default or inter-subnet static routes toward the upstream firewall/router.
+    cli_template: |
+      enable
+      configure
+       ip route 0.0.0.0 0.0.0.0 192.168.10.254
+       exit
+    verification_commands:
+      - show ip route
+    rollback_commands:
+      - no ip route 0.0.0.0 0.0.0.0 192.168.10.254
+    warnings:
+      - Default management gateway syntax differs between pure L2 ('ip default-gateway') and L3 routed switches ('ip route 0.0.0.0 0.0.0.0').
+    citations:
+      - title: TP-Link JetStream Static Routing Configuration Guide
+        url: https://www.tp-link.com/support/
+
+  - topic_id: hardening_diagnostics
+    title: SSHv2 Enablement, Key Generation & Health Checks
+    category: hardening
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: TP-Link JetStream CLI
+    firmware_scope: JetStream Managed
+    summary: >-
+      Generate RSA host keys, enable SSH server, configure placeholder admin account, and disable
+      legacy unencrypted HTTP/Telnet servers.
+    cli_template: |
+      enable
+      configure
+       user name <ADMIN_USER> privilege admin secret 0 <VAULT_SECRET>
+       ip ssh server enable
+       no ip http server
+       no telnet enable
+       exit
+    verification_commands:
+      - show ip ssh
+      - show user account
+      - show interface status
+    rollback_commands:
+      - no ip ssh server enable
+    warnings:
+      - Some firmware versions generate RSA keys on first SSH enablement or require 'crypto key generate rsa' before 'ip ssh server enable' succeeds.
+    citations:
+      - title: TP-Link JetStream Switch Security and SSH Guide
+        url: https://www.tp-link.com/support/

@@ -92,6 +92,11 @@ def _render_mikrotik(
                     f"/ip/pool/add name=pool-v{vlan.vlan_id} ranges={pool.start_ip}-{pool.end_ip}"
                 )
                 lines.append(
+                    f"/ip/dhcp-server/add name=dhcp-v{vlan.vlan_id} "
+                    f"interface=vlan{vlan.vlan_id}-{vlan.name.lower()} "
+                    f"address-pool=pool-v{vlan.vlan_id} disabled=no"
+                )
+                lines.append(
                     f"/ip/dhcp-server/network/add address={ip_entry.cidr} "
                     f"gateway={pool.gateway_ip}"
                 )
@@ -137,6 +142,8 @@ def _render_fortinet(
     for vlan in blueprint.vlans:
         ip_entry = ip_by_vlan.get(vlan.vlan_id)
         lines.append(f"    edit vlan{vlan.vlan_id}_{vlan.name.lower()}")
+        lines.append('        set vdom "root"')
+        lines.append("        set type vlan")
         lines.append("        set interface port2")
         lines.append(f"        set vlanid {vlan.vlan_id}")
         if ip_entry is not None:
@@ -158,9 +165,16 @@ def _render_fortinet(
         lines.append("config firewall policy")
         for idx, pol in enumerate(blueprint.policies, start=1):
             action_val = "accept" if pol.action == "allow" else "deny"
+            svc_val = "ALL" if pol.service.strip().lower() == "any" else pol.service.strip().upper()
             lines.append(f"    edit {idx}")
             lines.append(f"        set name {pol.name}")
+            lines.append('        set srcintf "any"')
+            lines.append('        set dstintf "any"')
+            lines.append(f'        set srcaddr "{pol.source}"')
+            lines.append(f'        set dstaddr "{pol.destination}"')
             lines.append(f"        set action {action_val}")
+            lines.append('        set schedule "always"')
+            lines.append(f'        set service "{svc_val}"')
             lines.append("    next")
         lines.append("end")
 

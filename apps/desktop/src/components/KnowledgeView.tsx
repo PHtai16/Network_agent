@@ -1,14 +1,20 @@
 import { FormEvent, useState } from "react";
-import { KnowledgeItemDTO } from "../api/client";
+import {
+  KnowledgeItemDTO,
+  VendorCorpusIngestReportDTO,
+  VendorDocSummaryDTO,
+} from "../api/client";
 
 interface KnowledgeViewProps {
   items: KnowledgeItemDTO[];
+  vendorDocs?: VendorDocSummaryDTO[];
   onRefresh: (filters: {
     skill_id?: string;
     vendor?: string;
     status?: string;
     include_stale?: boolean;
   }) => Promise<void>;
+  onIngestVendorDocs?: (vendors?: string[]) => Promise<VendorCorpusIngestReportDTO>;
   onCreateCandidate: (payload: {
     skill_id: string;
     vendor: string;
@@ -35,7 +41,9 @@ interface KnowledgeViewProps {
 
 export function KnowledgeView({
   items,
+  vendorDocs = [],
   onRefresh,
+  onIngestVendorDocs,
   onCreateCandidate,
   onAddEvidence,
   onPromote,
@@ -51,6 +59,25 @@ export function KnowledgeView({
   const [filterVendor, setFilterVendor] = useState("");
   const [includeStale, setIncludeStale] = useState(true);
   const [staleFirmware, setStaleFirmware] = useState("17.12.1");
+  const [ingestStatus, setIngestStatus] = useState<string | null>(null);
+  const [isIngesting, setIsIngesting] = useState(false);
+
+  const handleIngest = async (vendors?: string[]) => {
+    if (!onIngestVendorDocs) return;
+    setIsIngesting(true);
+    setIngestStatus(null);
+    try {
+      const report = await onIngestVendorDocs(vendors);
+      setIngestStatus(
+        `Seeded ${report.vendor_order.length} vendor(s): created=${report.total_created}, ` +
+          `updated=${report.total_updated}, skipped=${report.total_skipped} (OBSERVED).`
+      );
+    } catch (err) {
+      setIngestStatus(err instanceof Error ? err.message : "Failed to ingest vendor docs");
+    } finally {
+      setIsIngesting(false);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -86,6 +113,46 @@ export function KnowledgeView({
             Refresh
           </button>
         </div>
+
+        {vendorDocs.length > 0 && (
+          <div className="workflow-card">
+            <div className="workflow-top">
+              <strong>
+                Official Vendor CLI Reference Packs ({vendorDocs.length} vendors)
+              </strong>
+              {onIngestVendorDocs && (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={isIngesting}
+                  onClick={() => void handleIngest()}
+                >
+                  {isIngesting ? "Ingesting..." : "Ingest All 8 Vendor Docs (OBSERVED)"}
+                </button>
+              )}
+            </div>
+            <p className="muted">
+              Curated official docs assist drafting and triage directly; Wave 2 drivers stay
+              NOT_IMPLEMENTED and L0-L3 approval gates remain enforced.
+            </p>
+            <div className="transition-row">
+              {vendorDocs.map((pack) => (
+                <button
+                  key={pack.vendor}
+                  type="button"
+                  className="btn-chip"
+                  onClick={() => {
+                    setFilterVendor(pack.vendor);
+                    void onRefresh({ vendor: pack.vendor, include_stale: includeStale });
+                  }}
+                >
+                  {pack.vendor} (W{pack.wave} · {pack.topic_count})
+                </button>
+              ))}
+            </div>
+            {ingestStatus && <p className="muted">{ingestStatus}</p>}
+          </div>
+        )}
 
         <form className="inline-form" onSubmit={(e) => void handleSubmit(e)}>
           <select value={skillId} onChange={(e) => setSkillId(e.target.value)}>

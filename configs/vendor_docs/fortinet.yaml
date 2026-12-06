@@ -1,0 +1,367 @@
+vendor: fortinet
+display_name: Fortinet FortiGate (FortiOS 7.0–7.4)
+wave: 1
+driver_status: OFFLINE_INTEGRATION_VERIFIED
+os_families:
+  - FortiOS 7.0
+  - FortiOS 7.2
+  - FortiOS 7.4
+commit_model: >-
+  Default cfg-save=automatic saves each completed block upon 'end'; manual/revert modes require
+  'execute cfg save' or workspace 'execute config-transaction start/commit'. Every 'edit' MUST close
+  with 'next' before the enclosing block's 'end'.
+save_commands:
+  - execute cfg save
+  - execute backup config flash pre-change
+safe_rollback_mechanism: >-
+  Enable revert protection ('set cfg-save revert' + 'set cfg-revert-timeout <seconds>') or start a
+  workspace transaction ('execute config-transaction start 5', review via 'diagnose sys
+  config-transaction show txn-cli-commands', then 'execute config-transaction commit' or 'abort').
+management_lockout_warnings:
+  - Never omit 'next' inside an 'edit' block or 'end' at block exit; FortiOS buffers/rejects unbalanced hierarchy blocks.
+  - Setting cfg-save revert without running 'execute cfg save' within cfg-revert-timeout triggers an automatic firewall reboot back to the prior startup-config.
+  - Enable 'diagnose debug flow' ONLY with explicit filters and ALWAYS run 'diagnose debug disable' + 'diagnose debug reset' afterwards to prevent CPU starvation.
+unresolved_caveats:
+  - FortiOS 7.2/7.4 virtual-wan-link was superseded by user-defined SD-WAN zones under 'config system sdwan' -> 'config zone'.
+  - Sub-interface PPPoE vs physical WAN PPPoE behavior varies across ISP ONT bridge encapsulations.
+topics:
+  - topic_id: commit_rollback
+    title: Config Save Modes, Revert Timeout & Workspace Transactions
+    category: commit_rollback
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: FortiOS 7.0-7.4
+    firmware_scope: FortiOS 7.0+ / 7.4
+    summary: >-
+      Use 'cfg-save revert' with revert timeout or interactive config-transaction workspace sessions
+      to stage, inspect, commit, or abort changes cleanly.
+    cli_template: |
+      # Configure revert mode safety net (auto-reboots to saved config if unconfirmed)
+      config system global
+          set cfg-save revert
+          set cfg-revert-timeout 300
+      end
+      # Confirm after verification:
+      execute cfg save
+      # Or use workspace transaction mode (CLI):
+      execute config-transaction start 5
+      diagnose sys config-transaction show txn-cli-commands
+      execute config-transaction commit
+    verification_commands:
+      - get system global
+      - diagnose sys config-transaction status
+    rollback_commands:
+      - execute config-transaction abort
+      - execute cfg reload
+    warnings:
+      - Note that 'cfg-save revert' triggers an actual firewall reboot on timeout expiry; prefer 'config-transaction' when available to avoid outage.
+    citations:
+      - title: Fortinet FortiOS CLI Reference and Config Transaction Guide
+        url: https://docs.fortinet.com/
+
+  - topic_id: vlan_l2
+    title: VLAN Sub-Interfaces & Switch Port Modes
+    category: vlan_l2
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: FortiOS 7.0-7.4
+    firmware_scope: FortiOS 7.0-7.4
+    summary: >-
+      Define L3 VLAN sub-interfaces under 'config system interface' with explicit vdom, type vlan,
+      parent physical/aggregate interface, vlanid, IP/netmask, and strict allowaccess list.
+    cli_template: |
+      config system interface
+          edit "vlan10_data"
+              set vdom "root"
+              set type vlan
+              set interface "port2"
+              set vlanid 10
+              set ip 192.168.10.1 255.255.255.0
+              set allowaccess ping
+          next
+      end
+    verification_commands:
+      - get system interface physical
+      - diagnose netlink interface list name vlan10_data
+    rollback_commands:
+      - config system interface
+      - delete vlan10_data
+      - end
+    warnings:
+      - Restrict 'allowaccess' on untrusted/WAN interfaces; never expose HTTP or Telnet externally.
+    citations:
+      - title: Fortinet FortiOS VLAN Interface Configuration Guide
+        url: https://docs.fortinet.com/
+
+  - topic_id: lag_lacp
+    title: 802.3ad Aggregate Interface (LACP LAG)
+    category: lag_lacp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: FortiOS 7.0-7.4
+    firmware_scope: FortiOS 7.0-7.4
+    summary: >-
+      Create 'type aggregate' under 'config system interface', bind unused member ports (zero IP or
+      policy references), and set 'lacp-mode active'.
+    cli_template: |
+      config system interface
+          edit "lag_core"
+              set vdom "root"
+              set type aggregate
+              set member "port3" "port4"
+              set lacp-mode active
+              set min-links 1
+          next
+      end
+    verification_commands:
+      - diagnose netlink aggregate name lag_core
+      - get system interface physical
+    rollback_commands:
+      - config system interface
+      - delete lag_core
+      - end
+    warnings:
+      - Member physical ports must have zero existing firewall policies, DHCP servers, or IPs assigned before joining an aggregate.
+    citations:
+      - title: Fortinet FortiOS Link Aggregation (IEEE 802.3ad) Guide
+        url: https://docs.fortinet.com/
+
+  - topic_id: dhcp
+    title: FortiOS DHCP Server with Nested ip-range Sub-Table
+    category: dhcp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: FortiOS 7.0-7.4
+    firmware_scope: FortiOS 7.0-7.4
+    summary: >-
+      FortiOS requires opening the nested 'config ip-range' sub-table inside 'config system dhcp
+      server', closing the range edit with 'next' and 'end', then closing the DHCP entry with 'next' and 'end'.
+    cli_template: |
+      config system dhcp server
+          edit 1
+              set status enable
+              set interface "vlan10_data"
+              set netmask 255.255.255.0
+              set default-gateway 192.168.10.1
+              config ip-range
+                  edit 1
+                      set start-ip 192.168.10.10
+                      set end-ip 192.168.10.250
+                  next
+              end
+              set dns-server1 192.168.10.1
+              set lease-time 86400
+          next
+      end
+    verification_commands:
+      - execute dhcp lease-list
+      - show system dhcp server
+    rollback_commands:
+      - config system dhcp server
+      - delete 1
+      - end
+    warnings:
+      - Both 'edit 1' scopes require their own 'next' before the corresponding 'end' statement.
+    citations:
+      - title: Fortinet FortiOS DHCP Server Configuration Reference
+        url: https://docs.fortinet.com/
+
+  - topic_id: wan_pppoe
+    title: WAN PPPoE Uplink Configuration
+    category: wan_pppoe
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: FortiOS 7.0-7.4
+    firmware_scope: FortiOS 7.0-7.4
+    summary: >-
+      Configure physical WAN port or ISP VLAN sub-interface with 'set mode pppoe', referencing
+      NEA Vault secrets cleanly and enabling default route injection only on primary WAN.
+    cli_template: |
+      config system interface
+          edit "wan1_pppoe"
+              set vdom "root"
+              set type vlan
+              set interface "wan1"
+              set vlanid 35
+              set mode pppoe
+              set username "<PPPOE_USER>"
+              set password "<PPPOE_PASSWORD_REF>"
+              set defaultgw enable
+              set mtu-override enable
+              set mtu 1492
+          next
+      end
+    verification_commands:
+      - diagnose system interface physical wan1
+      - get router info routing-table all
+    rollback_commands:
+      - config system interface
+      - delete wan1_pppoe
+      - end
+    warnings:
+      - When placing multiple WAN uplinks into SD-WAN, coordinate 'distance' and SD-WAN member gateways so fallback routes stay deterministic.
+    citations:
+      - title: Fortinet FortiOS PPPoE Interface Configuration Guide
+        url: https://docs.fortinet.com/
+
+  - topic_id: routing_sdwan
+    title: Static Routes, OSPFv2 & SD-WAN Zone Members
+    category: routing
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: FortiOS 7.0-7.4
+    firmware_scope: FortiOS 7.0-7.4
+    summary: >-
+      Configure static default routes, OSPF with nested 'config area' and 'config network'
+      sub-tables, or SD-WAN zones under 'config system sdwan'.
+    cli_template: |
+      config router static
+          edit 1
+              set dst 0.0.0.0 0.0.0.0
+              set gateway 198.51.100.1
+              set device "wan1"
+              set distance 10
+          next
+      end
+      config router ospf
+          set router-id 1.1.1.1
+          config area
+              edit 0.0.0.0
+              next
+          end
+          config network
+              edit 1
+                  set prefix 192.168.10.0 255.255.255.0
+                  set area 0.0.0.0
+              next
+          end
+      end
+      config system sdwan
+          set status enable
+          config zone
+              edit "virtual-wan-link"
+              next
+          end
+          config members
+              edit 1
+                  set interface "wan1"
+                  set gateway 198.51.100.1
+              next
+          end
+      end
+    verification_commands:
+      - get router info routing-table all
+      - get router info ospf neighbor
+      - diagnose sys sdwan member
+    rollback_commands:
+      - config router static
+      - delete 1
+      - end
+    warnings:
+      - A static route with 'distance 10' and active link health checks can override SD-WAN rules if priorities are misaligned.
+    citations:
+      - title: Fortinet FortiOS Routing and SD-WAN Administration Guide
+        url: https://docs.fortinet.com/
+
+  - topic_id: nat_firewall
+    title: Firewall Policy Mandatory Fields, VIP DNAT & IP Pool SNAT
+    category: nat_firewall
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: FortiOS 7.0-7.4
+    firmware_scope: FortiOS 7.0-7.4
+    summary: >-
+      FortiOS firewall policy commits fail unless srcintf, dstintf, srcaddr, dstaddr, action,
+      schedule, and service are all populated; pair with VIP (DNAT) and IP Pool (SNAT) as needed.
+    cli_template: |
+      config firewall vip
+          edit "VIP_WEB_PUBLIC"
+              set extintf "wan1"
+              set extip 198.51.100.10
+              set mappedip "192.168.10.50"
+              set portforward enable
+              set protocol tcp
+              set extport 443
+              set mappedport 443
+          next
+      end
+      config firewall ippool
+          edit "SNAT_OVERLOAD"
+              set type overload
+              set startip 198.51.100.20
+              set endip 198.51.100.20
+          next
+      end
+      config firewall policy
+          edit 1
+              set name "LAN_TO_WAN_EGRESS"
+              set srcintf "vlan10_data"
+              set dstintf "wan1"
+              set srcaddr "all"
+              set dstaddr "all"
+              set action accept
+              set schedule "always"
+              set service "ALL"
+              set nat enable
+              set logtraffic all
+          next
+      end
+    verification_commands:
+      - show firewall policy
+      - diagnose sys session list
+    rollback_commands:
+      - config firewall policy
+      - delete 1
+      - end
+    warnings:
+      - FortiOS implicit policy ID 0 drops all unmatched traffic silently; always specify srcintf/dstintf/srcaddr/dstaddr/schedule/service explicitly.
+    citations:
+      - title: Fortinet FortiOS Firewall Policies, VIPs and IP Pools Reference
+        url: https://docs.fortinet.com/
+
+  - topic_id: hardening_diagnostics
+    title: Packet Flow Trace, Debug Cleanup & Admin Security
+    category: diagnostics
+    skill_ids:
+      - incident-investigation
+      - network-deployment
+    os_family: FortiOS 7.0-7.4
+    firmware_scope: FortiOS 7.0-7.4
+    summary: >-
+      Use filtered 'diagnose debug flow' to isolate dropped traffic by policy ID or RPF check, then
+      immediately disable debug output once capture finishes.
+    cli_template: |
+      # Hardening global SSH access baseline
+      config system global
+          set admin-ssh-grace-time 120
+          set strong-crypto enable
+      end
+      # Packet flow troubleshooting sequence (bounded trace count)
+      diagnose debug reset
+      diagnose debug flow filter addr 192.168.10.25
+      diagnose debug flow show iprop enable
+      diagnose debug flow show function-name enable
+      diagnose debug enable
+      diagnose debug flow trace start 20
+      # Mandatory cleanup after capture:
+      diagnose debug disable
+      diagnose debug reset
+    verification_commands:
+      - get system status
+      - get system performance status
+      - diagnose sys session stat
+    rollback_commands:
+      - diagnose debug disable
+      - diagnose debug reset
+    warnings:
+      - Leaving 'diagnose debug enable' active across production SSH terminals can overload management CPU under high PPS rates.
+    citations:
+      - title: Fortinet FortiOS Packet Flow Troubleshooting and Security Hardening Guide
+        url: https://docs.fortinet.com/

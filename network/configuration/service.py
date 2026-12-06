@@ -40,6 +40,7 @@ from transports.session_manager.manager import ConnectionSessionManager
 
 if TYPE_CHECKING:
     from ai.knowledge.service import KnowledgeService
+    from ai.knowledge.vendor_docs import VendorDocLoader
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,7 @@ class ConfigurationEngineService:
         redactor: SecretRedactor,
         audit_service: AuditLogService | None = None,
         knowledge_service: KnowledgeService | None = None,
+        vendor_docs: VendorDocLoader | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._backups_dir = backups_dir
@@ -69,6 +71,7 @@ class ConfigurationEngineService:
         self._redactor = redactor
         self._audit = audit_service
         self._knowledge = knowledge_service
+        self._vendor_docs = vendor_docs
 
     def preflight_check(
         self,
@@ -201,6 +204,24 @@ class ConfigurationEngineService:
                 f"[{item.vendor}/{item.model}@{item.firmware}] {item.content}"
                 for item in verified
             ]
+        doc_refs: list[str] = []
+        if self._vendor_docs is not None:
+            doc_categories = ["commit_rollback"]
+            if blueprint.vlans:
+                doc_categories.extend(["vlan_l2", "svi_l3"])
+            if any(entry.dhcp_pool is not None for entry in blueprint.ip_plans):
+                doc_categories.append("dhcp")
+            if blueprint.wan_pppoe is not None:
+                doc_categories.append("wan_pppoe")
+            if blueprint.nat_rules or blueprint.policies:
+                doc_categories.append("nat_firewall")
+            if blueprint.routes:
+                doc_categories.append("routing")
+            doc_refs = self._vendor_docs.build_config_references(
+                vendor,
+                categories=doc_categories,
+                limit=6,
+            )
 
         with session_scope(self._session_factory) as db:
             cfg_row = db.scalar(
@@ -268,6 +289,7 @@ class ConfigurationEngineService:
                 risk_level=risk_level,
                 approval_tier_required=risk_level.value,
                 knowledge_hints=hints,
+                vendor_doc_references=doc_refs,
                 created_at=ver_row.created_at,
             )
 

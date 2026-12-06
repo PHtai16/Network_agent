@@ -1,0 +1,278 @@
+vendor: aruba
+display_name: HPE Aruba Networking (AOS-CX 10.x vs AOS-S)
+wave: 2
+driver_status: NOT_IMPLEMENTED
+os_families:
+  - Aruba AOS-CX 10.x
+  - Aruba AOS-S (2930F / 3810M Legacy)
+commit_model: >-
+  AOS-CX applies CLI statements immediately to running-config and persists via 'write memory';
+  native Checkpoint Snapshots and 'checkpoint auto <minutes>' provide timed auto-rollback.
+save_commands:
+  - write memory
+  - copy running-config startup-config
+safe_rollback_mechanism: >-
+  Create a checkpoint ('copy running-config checkpoint pre-change') or activate auto-rollback timer
+  ('checkpoint auto 5', which reverts automatically if unconfirmed via 'checkpoint confirm' or
+  'checkpoint auto confirm' depending on 10.x build). Rollback manually via 'rollback checkpoint <name>'.
+management_lockout_warnings:
+  - AOS-CX ports default to L3 routed state on some interfaces or require explicit 'no routing' before assigning L2 VLAN access/trunk membership.
+  - SSH daemon on AOS-CX is VRF-scoped ('ssh server vrf mgmt' for dedicated OOB vs 'ssh server vrf default' for in-band SVIs).
+  - Never confuse AOS-CX interface-centric syntax ('interface 1/1/1 -> vlan access 10') with legacy AOS-S VLAN-centric syntax ('vlan 10 -> untagged A1').
+unresolved_caveats:
+  - Verify whether exact AOS-CX 10.x minor build expects 'checkpoint confirm' or 'checkpoint auto confirm' during preflight on lab hardware.
+topics:
+  - topic_id: commit_rollback
+    title: AOS-CX Checkpoints, Auto-Rollback & Write Memory
+    category: commit_rollback
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Aruba AOS-CX 10.x
+    firmware_scope: AOS-CX 10.08-10.13
+    summary: >-
+      Capture named checkpoints and trigger timed 'checkpoint auto <min>' before risky changes to
+      guarantee automatic revert if management SSH drops.
+    cli_template: |
+      copy running-config checkpoint pre-change-cx
+      checkpoint auto 5
+      # Confirm after verification, then save startup:
+      checkpoint confirm
+      write memory
+      # Manual revert:
+      # rollback checkpoint pre-change-cx
+    verification_commands:
+      - show checkpoint list
+      - show running-config diff checkpoint pre-change-cx running-config
+    rollback_commands:
+      - rollback checkpoint pre-change-cx
+    warnings:
+      - System prompts 2 minutes before auto-rollback expiry; confirm promptly once connectivity tests pass.
+    citations:
+      - title: HPE Aruba AOS-CX Fundamentals and Checkpoint Rollback Guide
+        url: https://www.arubanetworks.com/techdocs/
+
+  - topic_id: version_differences
+    title: AOS-CX 10.x (Interface-Centric) vs Legacy AOS-S (VLAN-Centric)
+    category: version_differences
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: AOS-CX vs AOS-S
+    firmware_scope: AOS-CX 10.x vs AOS-S 16.x
+    summary: >-
+      AOS-CX configures VLAN membership and OSPF areas per interface with explicit 'no routing' /
+      'routing', whereas AOS-S configures tagged/untagged ports under 'vlan <id>' and OSPF by network.
+    cli_template: |
+      ! AOS-CX syntax (CX 6000/6100/6200/6300/8325):
+      configure terminal
+       interface 1/1/1
+        no routing
+        vlan access 10
+      ! AOS-S legacy syntax reference only:
+      ! vlan 10
+      !  untagged A1
+    verification_commands:
+      - show version
+      - show interface brief
+    rollback_commands:
+      - no vlan access 10
+    warnings:
+      - Always verify OS image via 'show version' before applying CX vs legacy AOS-S commands.
+    citations:
+      - title: HPE Aruba AOS-S to AOS-CX CLI Migration Reference
+        url: https://www.arubanetworks.com/techdocs/
+
+  - topic_id: vlan_l2
+    title: AOS-CX Layer 2 Access Ports & 802.1Q Trunks
+    category: vlan_l2
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Aruba AOS-CX 10.x
+    firmware_scope: AOS-CX 10.x
+    summary: >-
+      Create named VLANs globally, set 'no routing' on Layer 2 ports, and assign 'vlan access' or
+      'vlan trunk native' + 'vlan trunk allowed'.
+    cli_template: |
+      configure terminal
+       vlan 10
+        name DATA
+       vlan 99
+        name NATIVE_UNUSED
+       interface 1/1/10
+        no shutdown
+        no routing
+        vlan access 10
+       interface 1/1/24
+        no shutdown
+        no routing
+        vlan trunk native 99
+        vlan trunk allowed 10,99
+       end
+    verification_commands:
+      - show vlan
+      - show interface 1/1/24
+    rollback_commands:
+      - default interface 1/1/10
+    warnings:
+      - Unlike Cisco IOS, Aruba AOS-CX ports stay shutdown until explicit 'no shutdown' if previously disabled.
+    citations:
+      - title: HPE Aruba AOS-CX Layer 2 Bridging and VLAN Guide
+        url: https://www.arubanetworks.com/techdocs/
+
+  - topic_id: svi_l3
+    title: AOS-CX SVI Gateway & VRF-Aware DHCP Relay
+    category: svi_l3
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Aruba AOS-CX 10.x
+    firmware_scope: AOS-CX 10.x
+    summary: >-
+      Configure 'interface vlan <id>' with CIDR IP prefix and optional 'ip helper-address' for DHCP
+      relaying.
+    cli_template: |
+      configure terminal
+       interface vlan 10
+        description DATA_SVI
+        ip address 192.168.10.1/24
+        ip helper-address 192.168.100.10
+        no shutdown
+       end
+    verification_commands:
+      - show interface vlan 10
+      - show ip helper-address
+    rollback_commands:
+      - no interface vlan 10
+    warnings:
+      - Keep 'ip helper-address' pointed at reachable subnet IPs; specify VRF if DHCP server resides outside default VRF.
+    citations:
+      - title: HPE Aruba AOS-CX IP Services and DHCP Relay Guide
+        url: https://www.arubanetworks.com/techdocs/
+
+  - topic_id: lag_lacp
+    title: AOS-CX 802.3ad LACP Link Aggregation (interface lag)
+    category: lag_lacp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Aruba AOS-CX 10.x
+    firmware_scope: AOS-CX 10.x
+    summary: >-
+      Define 'interface lag 1' with 'no routing', trunk allowed VLANs, and 'lacp mode active', then
+      assign clean physical ports to 'lag 1'.
+    cli_template: |
+      configure terminal
+       interface lag 1
+        no shutdown
+        no routing
+        vlan trunk native 99
+        vlan trunk allowed 10,99
+        lacp mode active
+       interface 1/1/23
+        no shutdown
+        lag 1
+       interface 1/1/24
+        no shutdown
+        lag 1
+       end
+    verification_commands:
+      - show lacp aggregates
+      - show lacp interfaces
+    rollback_commands:
+      - no interface lag 1
+    warnings:
+      - Strip L3 routing/VLAN config from physical ports before attaching 'lag 1'.
+    citations:
+      - title: HPE Aruba AOS-CX Link Aggregation (LACP) Configuration Guide
+        url: https://www.arubanetworks.com/techdocs/
+
+  - topic_id: routing
+    title: AOS-CX Static Default Route & Interface-Centric OSPFv2
+    category: routing
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Aruba AOS-CX 10.x
+    firmware_scope: AOS-CX 10.x
+    summary: >-
+      In AOS-CX, declare the OSPF process and router-id globally, then bind interfaces to areas
+      directly inside each 'interface vlan' or routed L3 port ('ip ospf 1 area ...').
+    cli_template: |
+      configure terminal
+       ip route 0.0.0.0/0 10.255.0.2
+       router ospf 1
+        router-id 1.1.1.1
+        area 0.0.0.0
+       interface vlan 10
+        ip ospf 1 area 0.0.0.0
+        ip ospf passive
+       end
+    verification_commands:
+      - show ip route
+      - show ip ospf neighbors
+      - show ip ospf interface
+    rollback_commands:
+      - no router ospf 1
+    warnings:
+      - Verify 'routing' is enabled on point-to-point L3 switch ports before adding 'ip ospf 1 area 0.0.0.0'.
+    citations:
+      - title: HPE Aruba AOS-CX IP Routing and OSPF Configuration Guide
+        url: https://www.arubanetworks.com/techdocs/
+
+  - topic_id: hardening_diagnostics
+    title: VRF-Scoped SSH Server & AOS-CX Operational Verification
+    category: hardening
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Aruba AOS-CX 10.x
+    firmware_scope: AOS-CX 10.x
+    summary: >-
+      Enable SSH explicitly on the management or default VRF and inspect operational tables with
+      read-only show commands.
+    cli_template: |
+      configure terminal
+       ssh server vrf mgmt
+       ssh server vrf default
+       user <ADMIN_USER> group administrators password plaintext <VAULT_SECRET>
+       end
+    verification_commands:
+      - show ssh server
+      - show interface brief
+      - show logging -r
+    rollback_commands:
+      - no ssh server vrf default
+    warnings:
+      - Enable 'ssh server vrf default' only on switches managed in-band via SVI, paired with control-plane ACLs.
+    citations:
+      - title: HPE Aruba AOS-CX Security Hardening and SSH Guide
+        url: https://www.arubanetworks.com/techdocs/
+
+  - topic_id: diagnostics
+    title: AOS-CX Diagnostic Snapshot Commands
+    category: diagnostics
+    skill_ids:
+      - incident-investigation
+    os_family: Aruba AOS-CX 10.x
+    firmware_scope: AOS-CX 10.x
+    summary: >-
+      Collect non-intrusive switch health, STP, LLDP, ARP, and checkpoint status before proposing
+      remediation.
+    cli_template: |
+      show system
+      show interface brief
+      show lldp neighbor-info
+      show spanning-tree
+      show arp
+      show checkpoint list
+    verification_commands:
+      - show interface brief
+      - show lldp neighbor-info
+    rollback_commands: []
+    warnings:
+      - Always verify 'show lldp neighbor-info' and 'show checkpoint list' prior to any L2 port edits.
+    citations:
+      - title: HPE Aruba AOS-CX Monitoring and Troubleshooting Command Reference
+        url: https://www.arubanetworks.com/techdocs/

@@ -273,6 +273,31 @@ class NEAClient:
         params = {k: v for k, v in filters.items() if v is not None}
         return list(self._request("GET", "/api/v1/knowledge", params=params))
 
+    def list_vendor_docs(self) -> list[dict[str, Any]]:
+        """List all 8 curated official vendor CLI reference packs."""
+        return list(self._request("GET", "/api/v1/vendor-docs"))
+
+    def get_vendor_doc(self, vendor: str) -> dict[str, Any]:
+        """Return full sanitized official CLI reference pack for one vendor."""
+        return dict(self._request("GET", f"/api/v1/vendor-docs/{vendor}"))
+
+    def search_vendor_docs(self, **filters: Any) -> list[dict[str, Any]]:
+        """Search vendor CLI reference topics by vendor, category, os_family, or query."""
+        params = {k: v for k, v in filters.items() if v is not None}
+        return list(self._request("GET", "/api/v1/vendor-docs/search", params=params))
+
+    def ingest_vendor_docs(
+        self,
+        *,
+        vendors: list[str] | None = None,
+        actor: str = "sdk_client",
+    ) -> dict[str, Any]:
+        """Sequentially ingest curated vendor CLI packs into KnowledgeBase (OBSERVED)."""
+        payload: dict[str, Any] = {"actor": actor}
+        if vendors is not None:
+            payload["vendors"] = vendors
+        return dict(self._request("POST", "/api/v1/vendor-docs/ingest", json=payload))
+
     def _request(
         self,
         method: str,

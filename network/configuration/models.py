@@ -54,6 +54,7 @@ class RenderedConfigDTO(BaseModel):
     risk_level: ConfigRiskLevel
     approval_tier_required: str
     knowledge_hints: list[str] = Field(default_factory=list)
+    vendor_doc_references: list[str] = Field(default_factory=list)
     created_at: datetime
 
 

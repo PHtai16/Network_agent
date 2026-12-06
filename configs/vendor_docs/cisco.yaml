@@ -1,0 +1,404 @@
+vendor: cisco
+display_name: Cisco Systems (IOS / IOS-XE / NX-OS)
+wave: 1
+driver_status: OFFLINE_INTEGRATION_VERIFIED
+os_families:
+  - Cisco IOS 15.x
+  - Cisco IOS-XE 17.x
+  - Cisco NX-OS 9.x/10.x
+commit_model: >-
+  IOS and IOS-XE execute commands immediately into running-config without a native staged
+  candidate commit database; changes persist across reboot only after saving to startup-config.
+  NX-OS also applies immediately unless using explicit Checkpoint Snapshots or config sessions.
+save_commands:
+  - copy running-config startup-config
+  - write memory
+safe_rollback_mechanism: >-
+  On IOS-XE, configure archive logging (path flash:archive-cfg) and enter configuration mode
+  with 'configure terminal revert timer <minutes>' followed by 'configure confirm' once verified.
+  On NX-OS, create a named checkpoint before changes and revert via 'rollback running-config checkpoint <name>'.
+management_lockout_warnings:
+  - Never apply ACL, VTY SSH restriction, or SVI/uplink shutdown without archive revert timer or OOB console access.
+  - On Catalyst 9000 IOS-XE, omit 'switchport trunk encapsulation dot1q' because 802.1Q is mandatory and the legacy ISL toggle raises a syntax error.
+  - Place 'channel-group <n> mode active' strictly on physical member interfaces, never inside interface Port-channel<n>.
+unresolved_caveats:
+  - Catalyst 2960/3560/3750 IOS 15 still requires 'switchport trunk encapsulation dot1q' on some trains, whereas Catalyst 9000 IOS-XE 17 rejects it.
+topics:
+  - topic_id: commit_rollback
+    title: Configuration Archive, Revert Timer & NX-OS Checkpoints
+    category: commit_rollback
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Cisco IOS-XE 17.x / NX-OS
+    firmware_scope: IOS-XE 17.x / NX-OS 9.x-10.x
+    summary: >-
+      Define flash archive history and use 'configure terminal revert timer' for timed auto-rollback
+      on IOS-XE, or checkpoint snapshots on NX-OS.
+    cli_template: |
+      ! IOS-XE Configuration Archive and Timed Auto-Rollback
+      configure terminal
+       archive
+        path flash:archive-cfg
+        maximum 14
+        write-memory
+       end
+      ! Start protected change window (reverts automatically if not confirmed):
+      configure terminal revert timer 5
+      ! Verify connectivity, then confirm and persist:
+      configure confirm
+      copy running-config startup-config
+      ! NX-OS Checkpoint & Rollback commands (Nexus):
+      ! checkpoint pre-change-snapshot
+      ! show rollback diff checkpoint pre-change-snapshot running-config
+      ! rollback running-config checkpoint pre-change-snapshot atomic
+    verification_commands:
+      - show archive
+      - show rollback diff checkpoint pre-change-snapshot running-config
+    rollback_commands:
+      - configure replace flash:archive-cfg-1.cfg force
+      - rollback running-config checkpoint pre-change-snapshot atomic
+    warnings:
+      - Flash storage must have sufficient free space before enabling archive path.
+    citations:
+      - title: Cisco IOS-XE Configuration Replace and Rollback Guide
+        url: https://www.cisco.com/c/en/us/support/docs/
+      - title: Cisco NX-OS System Management Checkpoint and Rollback Guide
+        url: https://www.cisco.com/c/en/us/support/docs/
+
+  - topic_id: version_differences
+    title: IOS-XE Monolithic CLI vs NX-OS Modular Feature Model
+    category: version_differences
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Cisco IOS-XE vs NX-OS
+    firmware_scope: IOS-XE 17.x / NX-OS 9.x-10.x
+    summary: >-
+      NX-OS disables LACP, SVI, OSPF, and DHCP relay modules by default until enabled with
+      'feature <name>', and replaces IOS 'portfast' with 'spanning-tree port type edge'.
+    cli_template: |
+      ! NX-OS explicit feature activation required before configuring protocols
+      configure terminal
+       feature lacp
+       feature interface-vlan
+       feature ospf
+       feature dhcp
+      ! NX-OS access edge port vs IOS-XE portfast
+      ! NX-OS: spanning-tree port type edge
+      ! IOS-XE: spanning-tree portfast
+       end
+    verification_commands:
+      - show feature
+      - show version
+    rollback_commands:
+      - no feature ospf
+    warnings:
+      - Disabling a feature via 'no feature <name>' on NX-OS strips all configuration blocks tied to that protocol.
+    citations:
+      - title: Cisco Nexus NX-OS Fundamentals Configuration Guide
+        url: https://www.cisco.com/c/en/us/support/docs/
+
+  - topic_id: vlan_l2
+    title: VLAN Database, Access Ports & 802.1Q Trunks
+    category: vlan_l2
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Cisco IOS-XE 17.x
+    firmware_scope: IOS-XE 17.x
+    summary: >-
+      Create named VLANs globally and configure explicit access or 802.1Q trunk allowed lists
+      while keeping native VLAN separated on non-user VLANs.
+    cli_template: |
+      ! Create Layer 2 VLANs
+      configure terminal
+       vlan 10
+        name DATA
+       vlan 20
+        name VOICE
+       vlan 99
+        name NATIVE_UNUSED
+      ! Access Port
+       interface GigabitEthernet1/0/10
+        description ENDPOINT_DATA
+        switchport mode access
+        switchport access vlan 10
+        switchport nonegotiate
+        no shutdown
+      ! 802.1Q Trunk Uplink (Catalyst 9000 IOS-XE 17.x)
+       interface GigabitEthernet1/0/24
+        description UPLINK_TRUNK
+        switchport trunk native vlan 99
+        switchport trunk allowed vlan 10,20,99
+        switchport mode trunk
+        switchport nonegotiate
+        no shutdown
+       end
+    verification_commands:
+      - show vlan brief
+      - show interfaces trunk
+    rollback_commands:
+      - default interface GigabitEthernet1/0/10
+      - no vlan 10
+    warnings:
+      - Always verify 'switchport trunk allowed vlan' before removing existing VLANs to avoid dropping management traffic.
+    citations:
+      - title: Cisco Catalyst IOS-XE Layer 2 LAN Switching Configuration Guide
+        url: https://www.cisco.com/c/en/us/support/docs/
+
+  - topic_id: svi_l3
+    title: Layer 3 SVI Gateway & DHCP Relay Helper
+    category: svi_l3
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Cisco IOS-XE 17.x / NX-OS
+    firmware_scope: IOS 15.x / IOS-XE 17.x / NX-OS
+    summary: >-
+      Configure Switched Virtual Interfaces (SVIs) with gateway IP addresses, optional DHCP relay
+      helpers, and 'no shutdown' so SVI remains up/up when at least one VLAN port is forwarding.
+    cli_template: |
+      configure terminal
+       ip routing
+       interface Vlan10
+        description DATA_GATEWAY
+        ip address 192.168.10.1 255.255.255.0
+        ip helper-address 192.168.100.10
+        no shutdown
+       end
+    verification_commands:
+      - show ip interface brief
+      - show interfaces Vlan10
+    rollback_commands:
+      - no interface Vlan10
+    warnings:
+      - An SVI stays down/down unless the corresponding VLAN exists in 'vlan <id>' and at least one access/trunk port carrying it is up and forwarding.
+    citations:
+      - title: Cisco IOS-XE Inter-VLAN Routing SVI Configuration Guide
+        url: https://www.cisco.com/c/en/us/support/docs/
+
+  - topic_id: lag_lacp
+    title: LACP EtherChannel / Port-Channel (IEEE 802.3ad)
+    category: lag_lacp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Cisco IOS-XE 17.x
+    firmware_scope: IOS 15.x / IOS-XE 17.x / NX-OS
+    summary: >-
+      Bundle physical links with 'channel-group <id> mode active' on member interfaces and apply
+      trunk or Layer 3 attributes on the logical Port-channel interface.
+    cli_template: |
+      configure terminal
+       interface Port-channel10
+        description CORE_LACP_UPLINK
+        switchport trunk native vlan 99
+        switchport trunk allowed vlan 10,20,99
+        switchport mode trunk
+        no shutdown
+       interface range GigabitEthernet1/0/1 - 2
+        description MEMBER_PO10
+        switchport trunk native vlan 99
+        switchport trunk allowed vlan 10,20,99
+        switchport mode trunk
+        channel-group 10 mode active
+        no shutdown
+       end
+    verification_commands:
+      - show etherchannel summary
+      - show lacp neighbor
+    rollback_commands:
+      - no interface Port-channel10
+    warnings:
+      - Speed, duplex, native VLAN, and allowed VLAN list must match across all physical members or ports fall into standalone/suspended state (I/s).
+    citations:
+      - title: Cisco IOS-XE EtherChannel and LACP Configuration Guide
+        url: https://www.cisco.com/c/en/us/support/docs/
+
+  - topic_id: stp_protection
+    title: STP Rapid-PVST+, Edge PortFast & BPDU Guard
+    category: stp_protection
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Cisco IOS-XE 17.x
+    firmware_scope: IOS 15.x / IOS-XE 17.x
+    summary: >-
+      Use Rapid-PVST+ with PortFast/edge mode and BPDU Guard on access ports so rogue switches
+      connected to user outlets are err-disabled instead of triggering STP topology changes.
+    cli_template: |
+      configure terminal
+       spanning-tree mode rapid-pvst
+       spanning-tree portfast bpduguard default
+       interface GigabitEthernet1/0/10
+        switchport mode access
+        spanning-tree portfast
+        spanning-tree bpduguard enable
+       end
+    verification_commands:
+      - show spanning-tree summary
+      - show interfaces status err-disabled
+    rollback_commands:
+      - interface GigabitEthernet1/0/10
+      - no spanning-tree portfast
+    warnings:
+      - Never enable PortFast or BPDU Guard on switch-to-switch uplinks; it triggers immediate err-disable when receiving legitimate BPDUs.
+    citations:
+      - title: Cisco IOS-XE Spanning Tree Protocol Configuration Guide
+        url: https://www.cisco.com/c/en/us/support/docs/
+
+  - topic_id: dhcp
+    title: Cisco IOS-XE Local DHCP Server Pool
+    category: dhcp
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Cisco IOS-XE 17.x
+    firmware_scope: IOS 15.x / IOS-XE 17.x
+    summary: >-
+      Define excluded gateway/static ranges before creating the IOS-XE DHCP pool with network,
+      default-router, DNS, and lease parameters.
+    cli_template: |
+      configure terminal
+       service dhcp
+       ip dhcp excluded-address 192.168.10.1 192.168.10.10
+       ip dhcp pool LAN_DATA
+        network 192.168.10.0 255.255.255.0
+        default-router 192.168.10.1
+        dns-server 192.168.10.1
+        lease 1
+       end
+    verification_commands:
+      - show ip dhcp binding
+      - show ip dhcp pool
+    rollback_commands:
+      - no ip dhcp pool LAN_DATA
+    warnings:
+      - Always reserve the SVI IP and static infrastructure range in 'ip dhcp excluded-address' to avoid duplicate IP conflicts.
+    citations:
+      - title: Cisco IOS-XE IP Addressing Services DHCP Configuration Guide
+        url: https://www.cisco.com/c/en/us/support/docs/
+
+  - topic_id: routing
+    title: Static Default Route & Single-Area OSPFv2
+    category: routing
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Cisco IOS-XE 17.x
+    firmware_scope: IOS 15.x / IOS-XE 17.x
+    summary: >-
+      Combine 'passive-interface default' with explicit 'no passive-interface' on point-to-point
+      router links to prevent OSPF neighbor adjacencies on end-user access VLANs.
+    cli_template: |
+      configure terminal
+       ip routing
+       router ospf 1
+        router-id 1.1.1.1
+        passive-interface default
+        no passive-interface GigabitEthernet0/0/1
+        network 192.168.10.0 0.0.0.255 area 0
+        network 10.255.0.0 0.0.0.3 area 0
+       ip route 0.0.0.0 0.0.0.0 10.255.0.2
+       end
+    verification_commands:
+      - show ip route
+      - show ip ospf neighbor
+      - show ip ospf interface brief
+    rollback_commands:
+      - no router ospf 1
+    warnings:
+      - Verify identical MTU, area ID, hello/dead timers, and network mask on both ends when OSPF peers stall in EXSTART or INIT.
+    citations:
+      - title: Cisco IOS-XE IP Routing OSPF Configuration Guide
+        url: https://www.cisco.com/c/en/us/support/docs/
+
+  - topic_id: wan_pppoe_nat
+    title: IOS-XE PPPoE Client WAN & Overload PAT
+    category: wan_pppoe
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Cisco IOS-XE 17.x
+    firmware_scope: IOS 15.x / IOS-XE 17.x
+    summary: >-
+      Bind PPPoE client on physical WAN Ethernet (or VLAN subinterface) to virtual Dialer1 with
+      MTU 1492, TCP MSS 1452, named standard NAT ACL, and Dialer overload PAT.
+    cli_template: |
+      configure terminal
+       interface GigabitEthernet0/0/0
+        description WAN_ISP_LINK
+        no ip address
+        pppoe enable group global
+        pppoe-client dial-pool-number 1
+        no shutdown
+       interface Dialer1
+        description PPPOE_WAN_DIALER
+        ip mtu 1492
+        ip tcp adjust-mss 1452
+        ip address negotiated
+        encapsulation ppp
+        dialer pool 1
+        ppp authentication chap pap callin
+        ppp chap hostname <PPPOE_USER>
+        ppp chap password 0 <PPPOE_PASSWORD_REF>
+        ip nat outside
+       interface Vlan10
+        ip nat inside
+       ip access-list standard NAT_LAN
+        permit 192.168.10.0 0.0.0.255
+       ip nat inside source list NAT_LAN interface Dialer1 overload
+       ip route 0.0.0.0 0.0.0.0 Dialer1
+       end
+    verification_commands:
+      - show pppoe session
+      - show ip interface Dialer1
+      - show ip nat translations
+    rollback_commands:
+      - no ip nat inside source list NAT_LAN interface Dialer1 overload
+      - no interface Dialer1
+    warnings:
+      - Standard ACLs must use numbers 1-99 or named standard ACLs (e.g., NAT_LAN); using 100 in a standard ACL raises an IOS syntax error.
+      - Never omit 'ip mtu 1492' and 'ip tcp adjust-mss 1452' over PPPoE to avoid PMTUD blackholing HTTPS/VPN packets.
+    citations:
+      - title: Cisco IOS-XE Broadband Access PPPoE Client Configuration Guide
+        url: https://www.cisco.com/c/en/us/support/docs/
+
+  - topic_id: hardening_diagnostics
+    title: Scrypt Type 9 Credentials, SSHv2 & Core Troubleshooting
+    category: hardening
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Cisco IOS-XE 17.x
+    firmware_scope: IOS-XE 16.x-17.x / NX-OS
+    summary: >-
+      Harden administrative access using Type 9 scrypt hashes, 2048-bit RSA keys, SSHv2 only,
+      and read-only verification commands for triage.
+    cli_template: |
+      configure terminal
+       enable algorithm-type scrypt secret <VAULT_SECRET>
+       username <ADMIN_USER> privilege 15 algorithm-type scrypt secret <VAULT_SECRET>
+       ip domain name lab.local
+       crypto key generate rsa modulus 2048
+       ip ssh version 2
+       line vty 0 4
+        login local
+        transport input ssh
+       end
+      show ip interface brief
+      show running-config
+      show logging
+    verification_commands:
+      - show ip ssh
+      - show users
+      - show version
+      - show interfaces counters errors
+    rollback_commands:
+      - no ip ssh version 2
+    warnings:
+      - Ensure at least one valid local username exists before applying 'login local' on line VTY to avoid administrative lockout.
+    citations:
+      - title: Cisco IOS-XE Security Hardening and SSH Configuration Guide
+        url: https://www.cisco.com/c/en/us/support/docs/

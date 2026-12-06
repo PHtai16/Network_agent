@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from ai.knowledge.vendor_docs import VendorDocLoader
 from ai.tool_registry.context import ProjectContextManager
 from core.application_services.project_service import ProjectService
 from core.approval.service import ApprovalService
@@ -83,6 +84,7 @@ class AiToolRegistry:
         context_manager: ProjectContextManager,
         audit_service: AuditLogService,
         redactor: SecretRedactor,
+        vendor_docs: VendorDocLoader | None = None,
     ) -> None:
         self._projects = project_service
         self._inventory = inventory_service
@@ -98,6 +100,7 @@ class AiToolRegistry:
         self._context = context_manager
         self._audit = audit_service
         self._redactor = redactor
+        self._vendor_docs = vendor_docs
 
     def list_tools(self) -> list[AiToolDescriptor]:
         """Return safe AI-callable tools (no shell, transport write, or self-approval)."""
@@ -141,6 +144,22 @@ class AiToolRegistry:
             AiToolDescriptor(
                 name="documentation_preview",
                 description="Generate sanitized 14-section documentation preview.",
+            ),
+            AiToolDescriptor(
+                name="list_vendor_docs",
+                description=(
+                    "List all 8 official vendor CLI reference packs (Wave 1 active and "
+                    "Wave 2 reference-only)."
+                ),
+                requires_project_scope=False,
+            ),
+            AiToolDescriptor(
+                name="lookup_vendor_docs",
+                description=(
+                    "Search official vendor CLI syntax, commit/rollback semantics, and "
+                    "troubleshooting commands across supported vendors."
+                ),
+                requires_project_scope=False,
             ),
             AiToolDescriptor(
                 name="run_skill",
@@ -277,6 +296,49 @@ class AiToolRegistry:
                 "project_id": preview.project_id,
                 "section_count": len(preview.sections),
                 "sections": [s.title for s in preview.sections],
+            }
+
+        if tool_name == "list_vendor_docs":
+            if self._vendor_docs is None:
+                return {"count": 0, "vendors": []}
+            vendors = self._vendor_docs.list_vendors()
+            return {
+                "count": len(vendors),
+                "vendors": [v.model_dump(mode="json") for v in vendors],
+            }
+
+        if tool_name == "lookup_vendor_docs":
+            if self._vendor_docs is None:
+                return {"count": 0, "hits": []}
+            vendor_arg = str(args.get("vendor") or "").strip() or None
+            category_arg = str(args.get("category") or "").strip() or None
+            os_arg = str(args.get("os_family") or "").strip() or None
+            query_arg = str(args.get("query") or "").strip() or None
+            limit_raw = args.get("limit", 5)
+            limit = max(1, min(int(limit_raw), 20)) if isinstance(limit_raw, int) else 5
+            hits = self._vendor_docs.search_topics(
+                vendor=vendor_arg,
+                category=category_arg,
+                os_family=os_arg,
+                query=query_arg,
+                limit=limit,
+            )
+            pack_meta: dict[str, Any] | None = None
+            if vendor_arg:
+                pack = self._vendor_docs.get_pack(vendor_arg)
+                pack_meta = {
+                    "vendor": pack.vendor,
+                    "display_name": pack.display_name,
+                    "wave": pack.wave,
+                    "driver_status": pack.driver_status,
+                    "commit_model": pack.commit_model,
+                    "save_commands": pack.save_commands,
+                    "safe_rollback_mechanism": pack.safe_rollback_mechanism,
+                }
+            return {
+                "count": len(hits),
+                "vendor_summary": pack_meta,
+                "hits": [h.model_dump(mode="json") for h in hits],
             }
 
         if tool_name == "run_skill":

@@ -23,6 +23,10 @@ from ai.knowledge import (
     KnowledgeItemDTO,
     KnowledgeStatus,
     StaleDetectionResult,
+    VendorCorpusIngestReport,
+    VendorDocPack,
+    VendorDocSearchHit,
+    VendorDocSummaryDTO,
 )
 from ai.model_adapter import (
     ModelProviderConfig,
@@ -44,6 +48,7 @@ from apps.api.schemas import (
     HealthResponse,
     ImportProjectRequest,
     ImportRequirementBody,
+    IngestVendorDocsBody,
     PromoteKnowledgeBody,
     RegisterModelProviderBody,
     ResolveDriftBody,
@@ -1025,6 +1030,41 @@ def create_app(
             reviewer=payload.reviewer,
             reason=payload.reason,
         )
+
+    @app.get("/api/v1/vendor-docs", response_model=list[VendorDocSummaryDTO])
+    def list_vendor_docs() -> list[VendorDocSummaryDTO]:
+        return resolved_container.vendor_docs.list_vendors()
+
+    @app.get("/api/v1/vendor-docs/search", response_model=list[VendorDocSearchHit])
+    def search_vendor_docs(
+        vendor: str | None = None,
+        category: str | None = None,
+        os_family: str | None = None,
+        query: str | None = None,
+        skill_id: str | None = None,
+        limit: int = Query(default=10, ge=1, le=50),
+    ) -> list[VendorDocSearchHit]:
+        return resolved_container.vendor_docs.search_topics(
+            vendor=vendor,
+            category=category,
+            os_family=os_family,
+            query=query,
+            skill_id=skill_id,
+            limit=limit,
+        )
+
+    @app.post("/api/v1/vendor-docs/ingest", response_model=VendorCorpusIngestReport)
+    def ingest_vendor_docs(
+        payload: IngestVendorDocsBody,
+    ) -> VendorCorpusIngestReport:
+        return resolved_container.seed_vendor_docs(
+            vendors=payload.vendors,
+            actor=payload.actor,
+        )
+
+    @app.get("/api/v1/vendor-docs/{vendor}", response_model=VendorDocPack)
+    def get_vendor_doc(vendor: str) -> VendorDocPack:
+        return resolved_container.vendor_docs.get_pack(vendor)
 
     @app.websocket("/api/v1/ws/events")
     async def stream_live_events(

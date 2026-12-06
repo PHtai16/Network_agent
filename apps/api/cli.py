@@ -37,11 +37,22 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Run Alembic migrations and container startup diagnostics, then exit",
     )
+    parser.add_argument(
+        "--seed-vendor-docs",
+        action="store_true",
+        help="Sequentially and idempotently ingest all 8 curated vendor CLI packs into KnowledgeDB",
+    )
+    parser.add_argument(
+        "--vendor",
+        action="append",
+        default=None,
+        help="Optional vendor key filter when used with --seed-vendor-docs (repeatable)",
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run health diagnostic (--check) or serve NEA Local Web App via uvicorn."""
+    """Run health diagnostic (--check), seed vendor docs, or serve NEA Local Web App."""
     args = build_parser().parse_args(argv)
     overrides: dict[str, object] = {}
     if args.host:
@@ -55,17 +66,29 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     settings = load_settings(**overrides)
+    if args.seed_vendor_docs:
+        container = AppContainer(settings)
+        container.startup()
+        try:
+            report = container.seed_vendor_docs(vendors=args.vendor or None)
+            print(report.model_dump_json(indent=2))
+            return 0
+        finally:
+            container.shutdown()
+
     if args.check:
         container = AppContainer(settings)
         container.startup()
         try:
             projects = len(container.project_service.list_projects(include_archived=True))
             skills = len(container.skill_registry.list_all())
+            vendor_packs = len(container.vendor_docs.list_vendors())
             payload = {
                 "status": "ok",
                 "env": settings.env,
                 "runtime_dir": str(settings.runtime_dir),
                 "registered_skills": skills,
+                "vendor_doc_packs": vendor_packs,
                 "projects": projects,
             }
             print(json.dumps(payload))

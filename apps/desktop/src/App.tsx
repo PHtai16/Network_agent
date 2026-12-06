@@ -29,6 +29,7 @@ import {
   SkillSummary,
   TopologyGraphView,
   ValidationRunDTO,
+  VendorDocSummaryDTO,
   WorkflowDetail,
   WorkflowEvent,
 } from "./api/client";
@@ -101,6 +102,7 @@ export function App() {
   const [skillRuns, setSkillRuns] = useState<SkillRunDTO[]>([]);
   const [selectedSkillDetail, setSelectedSkillDetail] = useState<SkillDetailDTO | null>(null);
   const [knowledgeItems, setKnowledgeItems] = useState<KnowledgeItemDTO[]>([]);
+  const [vendorDocs, setVendorDocs] = useState<VendorDocSummaryDTO[]>([]);
   const [liveEvents, setLiveEvents] = useState<LiveEventDTO[]>([]);
   const [wsStatus, setWsStatus] = useState<"disconnected" | "connected">("disconnected");
   const [approvalReasons, setApprovalReasons] = useState<Record<string, string>>({});
@@ -165,6 +167,7 @@ export function App() {
         ctx,
         sruns,
         know,
+        vdocs,
       ] = await Promise.all([
         neaApi.listWorkflows(projectId),
         neaApi.listAudit(projectId),
@@ -189,6 +192,7 @@ export function App() {
         neaApi.getProjectContext(projectId),
         neaApi.listSkillRuns(projectId),
         neaApi.listKnowledge({ include_stale: true }),
+        neaApi.listVendorDocs(),
       ]);
       setWorkflows(wfs);
       setAuditLogs(audits);
@@ -213,6 +217,7 @@ export function App() {
       setProjectContext(ctx);
       setSkillRuns(sruns);
       setKnowledgeItems(know);
+      setVendorDocs(vdocs);
       setSelectedWorkflowId((prev) =>
         prev && wfs.some((w) => w.id === prev) ? prev : wfs[0]?.id ?? null
       );
@@ -1217,9 +1222,19 @@ export function App() {
             {activeTab === "knowledge" && (
               <KnowledgeView
                 items={knowledgeItems}
+                vendorDocs={vendorDocs}
                 onRefresh={async (filters) => {
                   const fresh = await neaApi.listKnowledge(filters);
                   setKnowledgeItems(fresh);
+                }}
+                onIngestVendorDocs={async (vendors) => {
+                  const report = await neaApi.ingestVendorDocs({
+                    vendors,
+                    actor: "desktop-operator",
+                  });
+                  const fresh = await neaApi.listKnowledge({ include_stale: true });
+                  setKnowledgeItems(fresh);
+                  return report;
                 }}
                 onCreateCandidate={async (payload) => {
                   await neaApi.createKnowledgeCandidate(payload);

@@ -148,6 +148,14 @@ class _SubmitKnowledgeCandidateArgs(BaseModel):
     confidence: float = Field(default=0.5, ge=0.0, le=1.0)
 
 
+class _GetVendorDocArgs(BaseModel):
+    vendor: str | None = None
+    category: str | None = None
+    os_family: str | None = None
+    query: str | None = None
+    limit: int = Field(default=5, ge=1, le=20)
+
+
 class _MCPToolSpec:
     def __init__(
         self,
@@ -656,6 +664,28 @@ class NEAMCPServer:
             args_model=_SubmitKnowledgeCandidateArgs,
             handler=self._handle_submit_learning_candidate,
         )
+        self._register(
+            name="nea_list_vendor_docs",
+            description=(
+                "List all 8 official vendor CLI reference packs (Wave 1 active and Wave 2 "
+                "reference-only)."
+            ),
+            args_model=None,
+            handler=lambda _: {
+                "vendors": [
+                    v.model_dump(mode="json") for v in self._container.vendor_docs.list_vendors()
+                ]
+            },
+        )
+        self._register(
+            name="nea_get_vendor_config_reference",
+            description=(
+                "Retrieve sanitized official vendor CLI configuration templates, commit/rollback "
+                "rules, and verification commands by vendor/category/query."
+            ),
+            args_model=_GetVendorDocArgs,
+            handler=self._handle_get_vendor_config_reference,
+        )
 
     def _handle_get_device_facts(self, args: dict[str, Any]) -> dict[str, Any]:
         dev = self._container.inventory_service.get_device(args["project_id"], args["device_id"])
@@ -740,6 +770,34 @@ class NEAMCPServer:
             actor="mcp_client",
         )
         return dict(created.model_dump(mode="json"))
+
+    def _handle_get_vendor_config_reference(self, args: dict[str, Any]) -> dict[str, Any]:
+        vendor_arg = args.get("vendor")
+        hits = self._container.vendor_docs.search_topics(
+            vendor=vendor_arg,
+            category=args.get("category"),
+            os_family=args.get("os_family"),
+            query=args.get("query"),
+            limit=args["limit"],
+        )
+        pack_summary: dict[str, Any] | None = None
+        if vendor_arg:
+            pack = self._container.vendor_docs.get_pack(vendor_arg)
+            pack_summary = {
+                "vendor": pack.vendor,
+                "display_name": pack.display_name,
+                "wave": pack.wave,
+                "driver_status": pack.driver_status,
+                "commit_model": pack.commit_model,
+                "save_commands": pack.save_commands,
+                "safe_rollback_mechanism": pack.safe_rollback_mechanism,
+                "management_lockout_warnings": pack.management_lockout_warnings,
+            }
+        return {
+            "count": len(hits),
+            "vendor_summary": pack_summary,
+            "hits": [h.model_dump(mode="json") for h in hits],
+        }
 
 
 def main(argv: list[str] | None = None) -> int:
