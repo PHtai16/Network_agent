@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from collections.abc import AsyncIterator
+import hmac
+import threading
+import time
+import uuid
+from collections import deque
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -56,6 +61,7 @@ from core.exceptions import (
     NotFoundError,
     ValidationError,
 )
+from core.logging import correlation_context
 from core.skills.runner import SkillRunDTO
 from core.workflow import WorkflowDetailDTO, WorkflowEventDTO, WorkflowTaskDTO
 from documentation.reports.generator import NetworkDocumentationReport
@@ -92,6 +98,36 @@ from network.topology.service import TopologyGraphView, TopologyNodeView
 from network.validation.models import ValidationRunDTO, ValidationRunRequest
 from transports.serial.connector import SerialPortInfo, detect_windows_com_ports
 from transports.session_manager.manager import ManagedSessionInfo
+
+
+def _paginate(items: list[Any], *, limit: int | None, offset: int) -> list[Any]:
+    if offset > 0:
+        items = items[offset:]
+    if limit is not None:
+        return items[:limit]
+    return items
+
+
+class _SlidingWindowRateLimiter:
+    """Thread-safe 60-second sliding-window in-memory rate limiter per client key."""
+
+    def __init__(self, max_per_minute: int) -> None:
+        self._limit = max_per_minute
+        self._buckets: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def check(self, key: str) -> tuple[bool, int]:
+        now = time.monotonic()
+        cutoff = now - 60.0
+        with self._lock:
+            bucket = self._buckets.setdefault(key, deque())
+            while bucket and bucket[0] < cutoff:
+                bucket.popleft()
+            if len(bucket) >= self._limit:
+                retry_after = max(1, int(60 - (now - bucket[0])))
+                return False, retry_after
+            bucket.append(now)
+            return True, 0
 
 
 def _register_exception_handlers(app: FastAPI) -> None:
@@ -150,6 +186,71 @@ def create_app(
         allow_headers=["Content-Type", "Authorization", "X-Correlation-Id"],
     )
     _register_exception_handlers(app)
+    rate_limiter = _SlidingWindowRateLimiter(resolved_settings.api_rate_limit_per_minute)
+    configured_token = (
+        resolved_settings.internal_api_token.get_secret_value()
+        if resolved_settings.internal_api_token is not None
+        else None
+    )
+
+    @app.middleware("http")
+    async def gateway_security_and_correlation_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        incoming_cid = request.headers.get("X-Correlation-Id", "").strip()
+        cid = (
+            incoming_cid[:64]
+            if incoming_cid and incoming_cid.replace("-", "").replace("_", "").isalnum()
+            else uuid.uuid4().hex
+        )
+        path = request.url.path
+        with correlation_context(cid):
+            if path.startswith("/api/v1/") and path != "/api/v1/health":
+                if configured_token is not None:
+                    auth_header = request.headers.get("Authorization", "")
+                    prefix = "Bearer "
+                    supplied = (
+                        auth_header[len(prefix) :].strip()
+                        if auth_header.startswith(prefix)
+                        else ""
+                    )
+                    if not hmac.compare_digest(supplied, configured_token):
+                        resolved_container.audit_service.record(
+                            actor="api_gateway",
+                            action="api.auth.denied",
+                            resource_type="endpoint",
+                            resource_id=path,
+                            outcome="denied",
+                            details={"method": request.method},
+                        )
+                        return JSONResponse(
+                            status_code=401,
+                            content={
+                                "error": "UNAUTHORIZED",
+                                "message": "Missing or invalid Bearer token",
+                            },
+                            headers={"X-Correlation-Id": cid},
+                        )
+
+                client_key = request.client.host if request.client else "local"
+                allowed, retry_after = rate_limiter.check(client_key)
+                if not allowed:
+                    return JSONResponse(
+                        status_code=429,
+                        content={
+                            "error": "RATE_LIMITED",
+                            "message": "API rate limit exceeded",
+                        },
+                        headers={
+                            "Retry-After": str(retry_after),
+                            "X-Correlation-Id": cid,
+                        },
+                    )
+
+            response = await call_next(request)
+            response.headers["X-Correlation-Id"] = cid
+            return response
 
     @app.get("/api/v1/health", response_model=HealthResponse)
     def get_health() -> HealthResponse:
@@ -162,10 +263,15 @@ def create_app(
         )
 
     @app.get("/api/v1/projects", response_model=list[ProjectSummaryDTO])
-    def list_projects(include_archived: bool = False) -> list[ProjectSummaryDTO]:
-        return resolved_container.project_service.list_projects(
+    def list_projects(
+        include_archived: bool = False,
+        limit: int | None = Query(default=None, ge=1, le=500),
+        offset: int = Query(default=0, ge=0),
+    ) -> list[ProjectSummaryDTO]:
+        items = resolved_container.project_service.list_projects(
             include_archived=include_archived
         )
+        return _paginate(items, limit=limit, offset=offset)
 
     @app.post("/api/v1/projects", response_model=ProjectSummaryDTO, status_code=201)
     def create_project(payload: CreateProjectRequest) -> ProjectSummaryDTO:
@@ -198,8 +304,13 @@ def create_app(
         "/api/v1/projects/{project_id}/workflows",
         response_model=list[WorkflowDetailDTO],
     )
-    def list_project_workflows(project_id: str) -> list[WorkflowDetailDTO]:
-        return resolved_container.workflow_service.list_project_workflows(project_id)
+    def list_project_workflows(
+        project_id: str,
+        limit: int | None = Query(default=None, ge=1, le=500),
+        offset: int = Query(default=0, ge=0),
+    ) -> list[WorkflowDetailDTO]:
+        items = resolved_container.workflow_service.list_project_workflows(project_id)
+        return _paginate(items, limit=limit, offset=offset)
 
     @app.post(
         "/api/v1/projects/{project_id}/workflows",
@@ -289,9 +400,16 @@ def create_app(
         )
 
     @app.get("/api/v1/projects/{project_id}/audit", response_model=list[AuditRecordResponse])
-    def list_project_audit(project_id: str, limit: int = 100) -> list[AuditRecordResponse]:
+    def list_project_audit(
+        project_id: str,
+        limit: int = Query(default=100, ge=1, le=1000),
+        offset: int = Query(default=0, ge=0),
+    ) -> list[AuditRecordResponse]:
         resolved_container.project_service.get_project(project_id)
-        entries = resolved_container.audit_service.list_by_project(project_id, limit=limit)
+        entries = resolved_container.audit_service.list_by_project(
+            project_id, limit=limit + offset
+        )
+        entries = entries[offset : offset + limit]
         return [
             AuditRecordResponse(
                 id=entry.id,
@@ -317,8 +435,13 @@ def create_app(
         return resolved_container.capability_registry.list_all()
 
     @app.get("/api/v1/projects/{project_id}/devices", response_model=list[DeviceDTO])
-    def list_project_devices(project_id: str) -> list[DeviceDTO]:
-        return resolved_container.inventory_service.list_devices(project_id)
+    def list_project_devices(
+        project_id: str,
+        limit: int | None = Query(default=None, ge=1, le=500),
+        offset: int = Query(default=0, ge=0),
+    ) -> list[DeviceDTO]:
+        items = resolved_container.inventory_service.list_devices(project_id)
+        return _paginate(items, limit=limit, offset=offset)
 
     @app.post(
         "/api/v1/projects/{project_id}/devices",
@@ -793,8 +916,22 @@ def create_app(
     async def stream_live_events(
         websocket: WebSocket,
         project_id: str | None = None,
+        workflow_id: str | None = None,
+        severity: str | None = None,
+        token: str | None = None,
         replay: bool = True,
     ) -> None:
+        if configured_token is not None:
+            auth_header = websocket.headers.get("Authorization", "")
+            bearer = (
+                auth_header[7:].strip()
+                if auth_header.startswith("Bearer ")
+                else (token or "")
+            )
+            if not hmac.compare_digest(bearer, configured_token):
+                await websocket.close(code=1008)
+                return
+
         await websocket.accept()
         loop = asyncio.get_running_loop()
         queue = resolved_container.event_bus.subscribe(loop=loop)
@@ -803,6 +940,10 @@ def create_app(
                 for evt in resolved_container.event_bus.recent_events(
                     project_id=project_id, limit=50
                 ):
+                    if workflow_id and evt.workflow_id != workflow_id:
+                        continue
+                    if severity and evt.severity.value != severity:
+                        continue
                     await websocket.send_json(evt.model_dump(mode="json"))
             while True:
                 try:
@@ -812,6 +953,10 @@ def create_app(
                         break
                     continue
                 if project_id and evt.project_id != project_id:
+                    continue
+                if workflow_id and evt.workflow_id != workflow_id:
+                    continue
+                if severity and evt.severity.value != severity:
                     continue
                 await websocket.send_json(evt.model_dump(mode="json"))
         except WebSocketDisconnect:

@@ -33,6 +33,7 @@ class NEASettings(BaseSettings):
     log_backup_count: int = Field(default=5, ge=1, le=30)
     api_host: str = Field(default="127.0.0.1")
     api_port: int = Field(default=8765, ge=1024, le=65535)
+    api_rate_limit_per_minute: int = Field(default=600, ge=1, le=100_000)
     approval_strict_mode: bool = True
     vault_service_name: str = Field(default="nea-local-vault", min_length=3, max_length=128)
     internal_api_token: SecretStr | None = None

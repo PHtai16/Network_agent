@@ -63,8 +63,8 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 | Phase 8 | Skill Runner, Workflow & Deployment | 9 / 9 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `6b53f2d`, `d947ca2` |
 | Phase 9 | Validation, Recovery & Skills E2E | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `3a91a43` |
 | Phase 10 | Documentation Engine | 6 / 6 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `070e18c` |
-| Phase 11 | Native AI Chat & Skill UI | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 11 Verified |
-| Phase 12 | MCP Server & External Integration | 0 / 8 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 11 | Native AI Chat & Skill UI | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `37186d0` |
+| Phase 12 | MCP Server & External Integration | 8 / 8 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 12 Verified |
 | Phase 13 | Learning & Knowledge Engine | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 14 | End-to-End Hardening & Packaging | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 
@@ -217,16 +217,16 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 **Tiêu chí nghiệm thu Phase 11**: Native AI Chat và Skill Management UI gọi đúng Application Services và Skill Runner theo workflow có duyệt, ứng dụng vẫn vận hành bình thường khi AI Provider ngừng hoạt động. -> **ĐÃ ĐẠT**
 
 ### Phase 12 - MCP Server & External Integration
-- [ ] `P12.01` Xây dựng `MCP Server` chính thức ở Layer 2 bằng local transport, cung cấp đầy đủ 9 nhóm tool từ `nea_list_projects` đến `nea_submit_learning_candidate` cùng khả năng kích hoạt Skill qua schema chặt chẽ. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P12.02` Cài đặt cơ chế bảo mật MCP từ chối tạo hoặc gọi các tool thực thi lệnh tùy ý, shell tự do hay vượt cổng phê duyệt. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P12.03` Xây dựng `MCP Client Adapter` tách riêng ở Layer 4 cho trường hợp NEA kết nối MCP Server ngoài với cơ chế fallback về driver nội bộ. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P12.04` Chuẩn hóa toàn bộ `REST API` `/api/v1/*` cho 11 nhóm tài nguyên kèm Pydantic schema, authentication, authorization, rate limiting, audit logging và OpenAPI docs trong `docs/API.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P12.05` Hoàn thiện `WebSocket API` chuẩn hóa cho hệ thống bên ngoài theo dõi sự kiện workflow thời gian thực. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P12.06` Xây dựng `Python SDK` gọi thống nhất Application Services/API của Core Engine kèm ví dụ sử dụng. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P12.07` Soạn `docs/MCP_INTEGRATION.md` hướng dẫn cấu hình riêng cho từng client gồm Antigravity, Claude Code, Codex và AI-Village cùng hướng dẫn xử lý sự cố. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P12.08` Chạy kiểm thử gọi thực tế từ một MCP Client độc lập với GUI để xác minh tool discovery, gọi Skill qua MCP, read-only calls, planning calls và từ chối bypass approval. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [x] `P12.01` Xây dựng `MCP Server` chính thức ở Layer 2 bằng local transport, cung cấp đầy đủ 9 nhóm tool từ `nea_list_projects` đến `nea_submit_learning_candidate` cùng khả năng kích hoạt Skill qua schema chặt chẽ. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `apps/mcp_server/server.py` (`NEAMCPServer` JSON-RPC 2.0 `stdio` độc lập GUI, 9 nhóm tool, `stdout` tách biệt `stderr`)
+- [x] `P12.02` Cài đặt cơ chế bảo mật MCP từ chối tạo hoặc gọi các tool thực thi lệnh tùy ý, shell tự do hay vượt cổng phê duyệt. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `apps/mcp_server/security.py` (`MCPSecurityGuard` chặn shell/exec/self_approve/dump_vault với mã `-32003` + `AuditLogService`, lọc secrets mọi output)
+- [x] `P12.03` Xây dựng `MCP Client Adapter` tách riêng ở Layer 4 cho trường hợp NEA kết nối MCP Server ngoài với cơ chế fallback về driver nội bộ. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `integrations/mcp_client/adapter.py` (`MCPClientAdapter` tự động fallback về Wave 1 driver qua `DriverRegistry` khi MCP ngoài lỗi/timeout)
+- [x] `P12.04` Chuẩn hóa toàn bộ `REST API` `/api/v1/*` cho 11 nhóm tài nguyên kèm Pydantic schema, authentication, authorization, rate limiting, audit logging và OpenAPI docs trong `docs/API.md`. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `apps/api/main.py` (`X-Correlation-Id`, Bearer token `hmac.compare_digest`, sliding-window rate limiter HTTP 429, pagination `limit/offset`) và `docs/API.md`
+- [x] `P12.05` Hoàn thiện `WebSocket API` chuẩn hóa cho hệ thống bên ngoài theo dõi sự kiện workflow thời gian thực. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `/api/v1/ws/events` kiểm token đóng mã `1008`, lọc `project_id`/`workflow_id`/`severity` và redact payload
+- [x] `P12.06` Xây dựng `Python SDK` gọi thống nhất Application Services/API của Core Engine kèm ví dụ sử dụng. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `sdk/python/client.py` (`NEAClient`) và `sdk/python/examples/quickstart.py`
+- [x] `P12.07` Soạn `docs/MCP_INTEGRATION.md` hướng dẫn cấu hình riêng cho từng client gồm Antigravity, Claude Code, Codex và AI-Village cùng hướng dẫn xử lý sự cố. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `docs/MCP_INTEGRATION.md` (cấu hình placeholder an toàn không chứa secrets cho cả 4 client)
+- [x] `P12.08` Chạy kiểm thử gọi thực tế từ một MCP Client độc lập với GUI để xác minh tool discovery, gọi Skill qua MCP, read-only calls, planning calls và từ chối bypass approval. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `tests/integration/test_phase12_mcp_sdk_and_api_gateway.py` chạy subprocess `python -m apps.mcp_server.server`, full suite 50/50 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 152 file, `vite build` sạch
 
-**Tiêu chí nghiệm thu Phase 12**: MCP Server hoạt động độc lập với GUI, phân biệt rạch ròi với MCP Client Adapter, REST API và MCP dùng chung Application Services và giữ nguyên Approval Engine khi gọi từ AI ngoài.
+**Tiêu chí nghiệm thu Phase 12**: MCP Server hoạt động độc lập với GUI, phân biệt rạch ròi với MCP Client Adapter, REST API và MCP dùng chung Application Services và giữ nguyên Approval Engine khi gọi từ AI ngoài. -> **ĐÃ ĐẠT**
 
 ### Phase 13 - Learning & Knowledge Engine
 - [ ] `P13.01` Xây dựng Knowledge Store và Knowledge Evidence lưu trữ recipes, kiến thức theo hãng, giới hạn model/firmware, lỗi thường gặp, ca xử lý sự cố và human corrections. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
@@ -255,12 +255,12 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 ## 5. Nhóm Nghiệm thu Tích hợp Xuyên suốt - 6 Tiêu chí bắt buộc
 
 Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích hợp xuyên suốt khi chứng minh đồng thời cả sáu tiêu chí sau:
-- [ ] `INT-GATE-01` `MCP Server` khởi chạy và phục vụ tool độc lập với GUI.
-- [ ] `INT-GATE-02` `REST API`, `WebSocket`, `Python SDK`, `MCP Server` và GUI dùng chung duy nhất một tầng `Application Services`.
+- [x] `INT-GATE-01` `MCP Server` khởi chạy và phục vụ tool độc lập với GUI. (Xác minh qua subprocess `python -m apps.mcp_server.server` trong `test_phase12_mcp_sdk_and_api_gateway.py`)
+- [x] `INT-GATE-02` `REST API`, `WebSocket`, `Python SDK`, `MCP Server` và GUI dùng chung duy nhất một tầng `Application Services`. (Xác minh qua `AppContainer` dùng chung từ REST/WS/SDK/MCP/GUI)
 - [x] `INT-GATE-03` `Native AI Chat` trên GUI gọi và theo dõi được cả hai Skill `incident-investigation` và `network-deployment`. (Xác minh qua `NativeChatView` + `test_phase11_native_ai_chat_and_skills_ui.py`)
-- [ ] `INT-GATE-04` External AI Client như Antigravity, Claude Code, Codex hoặc AI-Village gọi được Skill của NEA thông qua `MCP Server`.
-- [ ] `INT-GATE-05` `Approval Engine` vẫn bắt buộc kiểm duyệt nguyên vẹn khi lệnh thay đổi phát sinh từ `MCP Server` hoặc `Native AI Chat`.
-- [ ] `INT-GATE-06` `Workflow Engine` khôi phục chính xác trạng thái và checkpoint sau khi đóng đột ngột hoặc khởi động lại ứng dụng.
+- [x] `INT-GATE-04` External AI Client như Antigravity, Claude Code, Codex hoặc AI-Village gọi được Skill của NEA thông qua `MCP Server`. (Xác minh qua `nea_run_skill` cho cả 2 Core Skills qua JSON-RPC `stdio` và hướng dẫn tại `docs/MCP_INTEGRATION.md`)
+- [x] `INT-GATE-05` `Approval Engine` vẫn bắt buộc kiểm duyệt nguyên vẹn khi lệnh thay đổi phát sinh từ `MCP Server` hoặc `Native AI Chat`. (Xác minh từ chối `-32003` khi thiếu approval token hợp lệ và `AuthorizationError` với `self_approve`/`bypass_approval`)
+- [x] `INT-GATE-06` `Workflow Engine` khôi phục chính xác trạng thái và checkpoint sau khi đóng đột ngột hoặc khởi động lại ứng dụng. (Xác minh qua 2 vòng đời `AppContainer` trong `test_phase1`, `test_phase8`, `test_phase9`, `test_phase11`)
 
 ---
 
@@ -298,8 +298,8 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 7 | `docs/DATABASE_SCHEMA.md` | Đã đồng bộ | Hoàn thiện 33 bảng SQLite (thêm `recovery_records`, `chat_messages` tại `b4e2a9c10f31`) |
 | 8 | `docs/SECURITY.md` | Đã đồng bộ | Hoàn thiện mô hình vault, redaction, audit, L0-L3 trong Phase 0 |
 | 9 | `docs/DRIVER_SDK.md` | Đã đồng bộ | Hoàn thiện trong Phase 3 |
-| 10 | `docs/API.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 12 |
-| 11 | `docs/MCP_INTEGRATION.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 12 |
+| 10 | `docs/API.md` | Đã đồng bộ | Hoàn thiện tham chiếu 11 nhóm `/api/v1/*`, auth, rate limit, WebSocket và SDK trong Phase 12 |
+| 11 | `docs/MCP_INTEGRATION.md` | Đã đồng bộ | Hướng dẫn cấu hình `MCP Server` cho Antigravity, Claude Code, Codex, AI-Village trong Phase 12 |
 | 12 | `docs/WINDOWS_INSTALLATION.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 14 |
 | 13 | `docs/USER_GUIDE.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 14 |
 | 14 | `docs/TESTING.md` | Đã đồng bộ | Hoàn thiện hạ tầng pytest/ruff/mypy trong Phase 0 |
@@ -370,9 +370,10 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 2026-12-06 | `STAGE-A-P0-P8` | `OFFLINE_INTEGRATION_VERIFIED` | Nghiệm thu tích hợp lũy tiến xuyên suốt `Phase 0-8` qua `tests/integration/test_stage_a_phase0_to_8_chain.py` trên một `AppContainer` thực tế: `Project -> Vault -> Requirement Import & Confirm -> Multi-hop Discovery -> Adaptive Investigation -> Planning/Topology -> Reconciliation -> Config Render/Diff -> SkillRunner -> Approval L3 + Invalidation -> Dependency Deployment -> Audit/EventBus`; full suite 42/42 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 113 file, `tsc` & `vite build` sạch | `629aa35` |
 | 2026-12-06 | `P09.01-P09.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 9 & `MILESTONE-SKILLS-E2E`: `ValidationEngineService` 6 nhóm/5 trạng thái, `RecoveryManager` & `RollbackEligibilityChecker` kèm Manual Recovery Guide, Alembic `b4e2a9c10f31` (33 bảng), GUI Validation Dashboard, và nghiệm thu E2E cả 2 Core Skills trên Cisco/MikroTik/Fortinet mock; tích hợp lũy tiến `Phase 0-9` đạt 45/45 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 120 file, `vite build` sạch | `3a91a43` |
 | 2026-12-06 | `P10.01-P10.06` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 10 Documentation Engine: `ReportGenerator` 14 hạng mục, `DocumentationService` và `ExportRedactionGuard` (cùng `SecretRedactor.contains_registered_secret`), xuất DOCX/PDF/XLSX/CSV/SVG/PNG/JSON sạch bí mật, API `/documentation/*` kèm khóa chống path traversal và GUI `DocumentationView`; full suite 46/46 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 130 file, `vite build` sạch | `070e18c` |
-| 2026-12-06 | `P11.01-P11.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 11 Native AI Chat & Skill UI: `ModelAdapterRegistry` đa provider, `ProjectContextManager` & `AiToolRegistry` khóa quyền, `DeterministicTaskRouter` (`llm_called=False`), `NativeChatService` bền vững trên SQLite khi provider offline, `NativeChatView` & `SkillsManagementView`; full suite 48/48 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 141 file, `vite build` sạch | `HEAD` |
+| 2026-12-06 | `P11.01-P11.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 11 Native AI Chat & Skill UI: `ModelAdapterRegistry` đa provider, `ProjectContextManager` & `AiToolRegistry` khóa quyền, `DeterministicTaskRouter` (`llm_called=False`), `NativeChatService` bền vững trên SQLite khi provider offline, `NativeChatView` & `SkillsManagementView`; full suite 48/48 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 141 file, `vite build` sạch | `37186d0` |
+| 2026-12-06 | `P12.01-P12.08` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 12 MCP Server & External Integration: Layer 2 `NEAMCPServer` stdio 9 nhóm tool + `MCPSecurityGuard` (`-32003`), Layer 4 `MCPClientAdapter` fallback về Wave 1 driver, REST/WS Bearer auth + rate limit + `X-Correlation-Id` + pagination, Python SDK `NEAClient`, `docs/API.md` & `docs/MCP_INTEGRATION.md`; full suite 50/50 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 152 file, `vite build` sạch | `HEAD` |
 
 ### Cảnh báo kỹ thuật và Blockers đang mở
 
 - **Môi trường phần cứng và đóng gói**: Chưa gắn thiết bị vật lý hoặc simulator GNS3/EVE-NG; `rustc` và `cargo` chưa cài trên máy phát triển nên Phase 1 đến Phase 13 ưu tiên chạy Local Web App với FastAPI + React/Vite.
-- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 12 - MCP Server & External Integration** (Layer 2 `MCP Server` độc lập đủ 9 nhóm tool, Layer 4 `MCP Client Adapter` có fallback driver nội bộ, chuẩn hóa REST API/WebSocket auth & rate limit, Python SDK, `docs/API.md` và `docs/MCP_INTEGRATION.md`).
+- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 13 - Learning & Knowledge Engine** (Knowledge Store & Evidence, lọc tri thức nhạy cảm Project, thăng cấp 4 trạng thái `EXPERIMENTAL -> OBSERVED -> VERIFIED -> DEPRECATED` qua kiểm chứng hồi quy, phát hiện stale và Learning & Knowledge Center trên GUI).
