@@ -20,6 +20,7 @@ from core.skills.registry import SkillRegistry
 from core.skills.runner import SkillRunner
 from core.workflow.engine import WorkflowService
 from database.session import create_db_engine, create_session_factory
+from documentation.service import DocumentationService
 from drivers.base.registry import build_default_registries
 from network.configuration.service import ConfigurationEngineService
 from network.deployment.engine import DeploymentEngine, DeploymentResultDTO
@@ -165,6 +166,13 @@ class AppContainer:
             driver_registry=self.driver_registry,
             capability_registry=self.capability_registry,
             session_manager=self.session_manager,
+            redactor=self.redactor,
+            audit_service=self.audit_service,
+            event_bus=self.event_bus,
+        )
+        self.documentation_service = DocumentationService(
+            self.session_factory,
+            exports_dir=self.settings.exports_dir,
             redactor=self.redactor,
             audit_service=self.audit_service,
             event_bus=self.event_bus,

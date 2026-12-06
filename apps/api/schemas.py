@@ -129,3 +129,9 @@ class AdvanceSkillStageBody(BaseModel):
     stage_name: str = Field(min_length=1, max_length=128)
     stage_outputs: dict[str, Any] = Field(default_factory=dict)
     workflow_status: WorkflowStatus = WorkflowStatus.RUNNING
+
+
+class ExportDocumentationBody(BaseModel):
+    """HTTP payload requesting handover documentation export in one of 7 formats."""
+
+    format: str = Field(pattern="^(docx|pdf|xlsx|csv|svg|png|json)$")

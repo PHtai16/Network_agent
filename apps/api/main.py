@@ -20,6 +20,7 @@ from apps.api.schemas import (
     AuditRecordResponse,
     CreateWorkflowRequest,
     DeviceRegistrationBody,
+    ExportDocumentationBody,
     HealthResponse,
     ImportProjectRequest,
     ImportRequirementBody,
@@ -48,6 +49,8 @@ from core.exceptions import (
 )
 from core.skills.runner import SkillRunDTO
 from core.workflow import WorkflowDetailDTO, WorkflowEventDTO, WorkflowTaskDTO
+from documentation.reports.generator import NetworkDocumentationReport
+from documentation.service import DocumentationExportDTO, DocumentationFormat
 from drivers.base.models import DeviceCapabilityProfile
 from network.configuration.models import (
     ConfigBackupDTO,
@@ -662,6 +665,41 @@ def create_app(
                 f"Path project_id '{project_id}' does not match payload '{payload.project_id}'"
             )
         return resolved_container.recovery_manager.create_snapshot(payload)
+
+    @app.get(
+        "/api/v1/projects/{project_id}/documentation/preview",
+        response_model=NetworkDocumentationReport,
+    )
+    def preview_project_documentation(project_id: str) -> NetworkDocumentationReport:
+        return resolved_container.documentation_service.preview_report(project_id)
+
+    @app.post(
+        "/api/v1/projects/{project_id}/documentation/export",
+        response_model=DocumentationExportDTO,
+        status_code=201,
+    )
+    def export_project_documentation(
+        project_id: str,
+        payload: ExportDocumentationBody,
+    ) -> DocumentationExportDTO:
+        return resolved_container.documentation_service.export_document(
+            project_id=project_id,
+            export_format=DocumentationFormat(payload.format),
+        )
+
+    @app.get(
+        "/api/v1/projects/{project_id}/documentation/exports",
+        response_model=list[DocumentationExportDTO],
+    )
+    def list_project_documentation_exports(project_id: str) -> list[DocumentationExportDTO]:
+        return resolved_container.documentation_service.list_exports(project_id)
+
+    @app.get("/api/v1/projects/{project_id}/documentation/exports/{export_id}/download")
+    def download_project_documentation_export(project_id: str, export_id: str) -> FileResponse:
+        file_path = resolved_container.documentation_service.resolve_download_path(
+            project_id=project_id, export_id=export_id
+        )
+        return FileResponse(path=file_path, filename=file_path.name)
 
     @app.websocket("/api/v1/ws/events")
     async def stream_live_events(

@@ -61,8 +61,8 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 | Phase 6 | Network Planning, Reconciliation & Topology | 9 / 9 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `0c0877c` |
 | Phase 7 | Configuration Engine | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `2cfeba3` |
 | Phase 8 | Skill Runner, Workflow & Deployment | 9 / 9 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `6b53f2d`, `d947ca2` |
-| Phase 9 | Validation, Recovery & Skills E2E | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 9 Verified |
-| Phase 10 | Documentation Engine | 0 / 6 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 9 | Validation, Recovery & Skills E2E | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `3a91a43` |
+| Phase 10 | Documentation Engine | 6 / 6 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 10 Verified |
 | Phase 11 | Native AI Chat & Skill UI | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 12 | MCP Server & External Integration | 0 / 8 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 13 | Learning & Knowledge Engine | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
@@ -196,14 +196,14 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 **Tiêu chí nghiệm thu Phase 9**: Có bằng chứng kiểm thử cho từng yêu cầu, rollback hoặc hướng dẫn khôi phục có kiểm soát và hoàn tất mốc nghiệm thu sớm E2E cho cả 2 Core Skills trên nhóm thiết bị Đợt 1. -> **ĐÃ ĐẠT**
 
 ### Phase 10 - Documentation Engine
-- [ ] `P10.01` Xây dựng Report Generator tổng hợp đầy đủ 14 hạng mục hồ sơ mạng từ dữ liệu thật của Project, bao gồm cả kết quả từ `incident-investigation` và `network-deployment`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P10.02` Xây dựng trình xuất báo cáo định dạng DOCX và PDF bằng `python-docx` cùng bộ kết xuất PDF phù hợp. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P10.03` Xây dựng trình xuất XLSX và CSV bằng `openpyxl`, bảo đảm bảng Port Mapping phân biệt rõ dữ liệu đã xác minh với dữ liệu suy luận. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P10.04` Xây dựng trình xuất sơ đồ mạng sang PNG/SVG và xuất toàn bộ dữ liệu Project sang JSON. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P10.05` Cài đặt bộ lọc kiểm tra bảo mật ngăn tuyệt đối mật khẩu và PPPoE credentials xuất hiện trong bất kỳ tài liệu đầu ra nào. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P10.06` Xây dựng Documentation Center trên GUI và chạy kiểm thử xuất tệp thực tế kiểm tra toàn vẹn cấu trúc cùng nguồn gốc dữ liệu. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [x] `P10.01` Xây dựng Report Generator tổng hợp đầy đủ 14 hạng mục hồ sơ mạng từ dữ liệu thật của Project, bao gồm cả kết quả từ `incident-investigation` và `network-deployment`. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `documentation/reports/generator.py` (`ReportGenerator` 14 hạng mục lấy trực tiếp từ Project, Requirements, Inventory, IPAM/VLAN, Topology, Reconciliation, Configurations, Approvals, Deployments, Validation, Recovery, Skill Runs, Audit)
+- [x] `P10.02` Xây dựng trình xuất báo cáo định dạng DOCX và PDF bằng `python-docx` cùng bộ kết xuất PDF phù hợp. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `documentation/reports/exporters.py` (`export_docx` qua `python-docx`, `export_pdf` PDF 1.4 đọc kiểm chứng lại được bằng `pypdf`)
+- [x] `P10.03` Xây dựng trình xuất XLSX và CSV bằng `openpyxl`, bảo đảm bảng Port Mapping phân biệt rõ dữ liệu đã xác minh với dữ liệu suy luận. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `documentation/port_mapping/exporter.py` (`export_xlsx` 5 sheet qua `openpyxl`, `export_csv` phân biệt `confirmed`/`discovered`/`inferred`)
+- [x] `P10.04` Xây dựng trình xuất sơ đồ mạng sang PNG/SVG và xuất toàn bộ dữ liệu Project sang JSON. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `documentation/topology/exporter.py` (`export_svg`, `export_png` giải mã kiểm chứng zlib/IHDR, `export_project_json` phân tách 3 lớp topology)
+- [x] `P10.05` Cài đặt bộ lọc kiểm tra bảo mật ngăn tuyệt đối mật khẩu và PPPoE credentials xuất hiện trong bất kỳ tài liệu đầu ra nào. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `ExportRedactionGuard` + `SecretRedactor.contains_registered_secret()` / `contains_registered_secret_bytes()` quét nội dung lẫn file sau ghi đĩa
+- [x] `P10.06` Xây dựng Documentation Center trên GUI và chạy kiểm thử xuất tệp thực tế kiểm tra toàn vẹn cấu trúc cùng nguồn gốc dữ liệu. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `apps/desktop/src/components/DocumentationView.tsx`, `/api/v1/projects/{id}/documentation/*`, `tests/integration/test_phase10_documentation_engine.py`, full suite 46/46 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 130 file, `vite build` sạch
 
-**Tiêu chí nghiệm thu Phase 10**: Xuất thành công đầy đủ các định dạng DOCX, XLSX, PDF, CSV, PNG/SVG và JSON từ dữ liệu Project thật, ghi rõ nguồn gốc dữ liệu và sạch hoàn toàn credentials.
+**Tiêu chí nghiệm thu Phase 10**: Xuất thành công đầy đủ các định dạng DOCX, XLSX, PDF, CSV, PNG/SVG và JSON từ dữ liệu Project thật, ghi rõ nguồn gốc dữ liệu và sạch hoàn toàn credentials. -> **ĐÃ ĐẠT**
 
 ### Phase 11 - Native AI Chat & Skill UI
 - [ ] `P11.01` Xây dựng Model Adapter độc lập với nhà cung cấp AI, hỗ trợ cấu hình nhiều provider, metadata năng lực, timeout, retry và thống kê token/chi phí khi provider cung cấp. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
@@ -282,7 +282,7 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | MODULE 10 | Human Approval & Security Policy | Layer 3 & 5 | Phase 0, 8 | `OFFLINE_INTEGRATION_VERIFIED` | Phân cấp duyệt L0-L3, `ApprovalService`, Credential Vault, Authorization |
 | MODULE 11 | Validation Engine | Layer 3 | Phase 9 | `OFFLINE_INTEGRATION_VERIFIED` | Kiểm thử 6 nhóm, 5 trạng thái và liên kết bằng chứng requirement |
 | MODULE 12 | Recovery & Rollback Manager | Layer 3 | Phase 9 | `OFFLINE_INTEGRATION_VERIFIED` | Snapshot, Rollback Eligibility Checker, Manual Recovery Guide và rollback có duyệt L2/L3 |
-| MODULE 13 | Documentation Engine | Layer 3 | Phase 10 | `NOT_IMPLEMENTED` | Xuất DOCX, XLSX, PDF, CSV, PNG/SVG, JSON |
+| MODULE 13 | Documentation Engine | Layer 3 | Phase 10 | `OFFLINE_INTEGRATION_VERIFIED` | Xuất DOCX, XLSX, PDF, CSV, PNG/SVG, JSON kèm kiểm tra `ExportRedactionGuard` |
 | MODULE 14 | Learning & Knowledge Engine | Layer 3 & 5 | Phase 13 | `NOT_IMPLEMENTED` | Kho tri thức theo Skill/thiết bị và phát hiện lỗi thời |
 
 ### Bảng theo dõi 16 Tài liệu bắt buộc
@@ -295,7 +295,7 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 4 | `docs/SKILL_SPECIFICATION.md` | Đã đồng bộ | Đặc tả Manifest Skill và 2 Core Skills khởi đầu |
 | 5 | `docs/WORKFLOW_SPECIFICATION.md` | Đã đồng bộ | Máy trạng thái 8 trạng thái và luồng 10/12 giai đoạn |
 | 6 | `docs/MODULES.md` | Đã đồng bộ | Hoàn thiện trong Phase 0 |
-| 7 | `docs/DATABASE_SCHEMA.md` | Đã đồng bộ | Hoàn thiện 31 bảng trong Phase 0 |
+| 7 | `docs/DATABASE_SCHEMA.md` | Đã đồng bộ | Hoàn thiện 33 bảng SQLite (thêm `recovery_records`, `chat_messages` tại `b4e2a9c10f31`) |
 | 8 | `docs/SECURITY.md` | Đã đồng bộ | Hoàn thiện mô hình vault, redaction, audit, L0-L3 trong Phase 0 |
 | 9 | `docs/DRIVER_SDK.md` | Đã đồng bộ | Hoàn thiện trong Phase 3 |
 | 10 | `docs/API.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 12 |
@@ -368,9 +368,10 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 2026-12-06 | `P07.01-P07.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 7 Configuration Engine: templates tách khỏi Driver cho Cisco/MikroTik/Fortinet, preflight chặn Wave 2 và drift chưa xử lý, unified diff SHA-256, versioning tự vô hiệu token cũ, backup lọc bí mật, tab Config Review; tích hợp lũy tiến `Phase 0-7` đạt 37/37 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 103 file, `vite build` sạch | `2cfeba3` |
 | 2026-12-06 | `P08.01-P08.09` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 8 Skill Runner, Workflow, Approval & Deployment: `SkillRunner` chuẩn 10/12 giai đoạn, `DependencyGraph` DAG lưu từng bước và phục hồi deployment gián đoạn sau restart, `ApprovalService` L0-L3 bền vững vô hiệu hóa token và kiểm tra chéo project/preflight, `DeploymentEngine` đa transport có idempotency và redaction, `EventBus` WebSocket lọc bí mật, GUI Approvals & Deploy kèm diff/rủi ro tường minh và live event stream; tích hợp lũy tiến `Phase 0-8` đạt 41/41 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 112 file, `vite build` sạch | `6b53f2d`, `d947ca2` |
 | 2026-12-06 | `STAGE-A-P0-P8` | `OFFLINE_INTEGRATION_VERIFIED` | Nghiệm thu tích hợp lũy tiến xuyên suốt `Phase 0-8` qua `tests/integration/test_stage_a_phase0_to_8_chain.py` trên một `AppContainer` thực tế: `Project -> Vault -> Requirement Import & Confirm -> Multi-hop Discovery -> Adaptive Investigation -> Planning/Topology -> Reconciliation -> Config Render/Diff -> SkillRunner -> Approval L3 + Invalidation -> Dependency Deployment -> Audit/EventBus`; full suite 42/42 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 113 file, `tsc` & `vite build` sạch | `629aa35` |
-| 2026-12-06 | `P09.01-P09.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 9 & `MILESTONE-SKILLS-E2E`: `ValidationEngineService` 6 nhóm/5 trạng thái, `RecoveryManager` & `RollbackEligibilityChecker` kèm Manual Recovery Guide, Alembic `b4e2a9c10f31` (33 bảng), GUI Validation Dashboard, và nghiệm thu E2E cả 2 Core Skills trên Cisco/MikroTik/Fortinet mock; tích hợp lũy tiến `Phase 0-9` đạt 45/45 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 120 file, `vite build` sạch | `HEAD` |
+| 2026-12-06 | `P09.01-P09.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 9 & `MILESTONE-SKILLS-E2E`: `ValidationEngineService` 6 nhóm/5 trạng thái, `RecoveryManager` & `RollbackEligibilityChecker` kèm Manual Recovery Guide, Alembic `b4e2a9c10f31` (33 bảng), GUI Validation Dashboard, và nghiệm thu E2E cả 2 Core Skills trên Cisco/MikroTik/Fortinet mock; tích hợp lũy tiến `Phase 0-9` đạt 45/45 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 120 file, `vite build` sạch | `3a91a43` |
+| 2026-12-06 | `P10.01-P10.06` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 10 Documentation Engine: `ReportGenerator` 14 hạng mục, `DocumentationService` và `ExportRedactionGuard` (cùng `SecretRedactor.contains_registered_secret`), xuất DOCX/PDF/XLSX/CSV/SVG/PNG/JSON sạch bí mật, API `/documentation/*` kèm khóa chống path traversal và GUI `DocumentationView`; full suite 46/46 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 130 file, `vite build` sạch | `HEAD` |
 
 ### Cảnh báo kỹ thuật và Blockers đang mở
 
 - **Môi trường phần cứng và đóng gói**: Chưa gắn thiết bị vật lý hoặc simulator GNS3/EVE-NG; `rustc` và `cargo` chưa cài trên máy phát triển nên Phase 1 đến Phase 13 ưu tiên chạy Local Web App với FastAPI + React/Vite.
-- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 10 - Documentation Engine** (Report Generator 14 hạng mục, xuất DOCX/PDF/XLSX/CSV/PNG/SVG/JSON sạch bí mật và Documentation Center trên GUI).
+- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 11 - Native AI Chat & Skill UI** (Model Adapter đa provider, Project Context Manager, Tool Registry gắn quyền chặt chẽ, bộ định tuyến tác vụ tiết kiệm LLM, Native AI Chat và Skill Management UI).

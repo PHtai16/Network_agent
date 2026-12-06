@@ -111,6 +111,22 @@ class SecretRedactor:
         with self._lock:
             self._registered_secrets.discard(secret)
 
+    def contains_registered_secret(self, text: str) -> bool:
+        """Return True if any registered secret literal appears in text."""
+        if not text:
+            return False
+        with self._lock:
+            return any(secret in text for secret in self._registered_secrets)
+
+    def contains_registered_secret_bytes(self, data: bytes) -> bool:
+        """Return True if any UTF-8 encoded registered secret appears in raw bytes."""
+        if not data:
+            return False
+        with self._lock:
+            return any(
+                secret.encode("utf-8") in data for secret in self._registered_secrets
+            )
+
     def redact_text(self, text: str) -> str:
         """Mask registered secrets and regex-matched sensitive patterns in text."""
         if not text:

@@ -319,6 +319,37 @@ export interface RollbackEligibilityResult {
   created_at: string;
 }
 
+export type DocumentationFormat = "docx" | "pdf" | "xlsx" | "csv" | "svg" | "png" | "json";
+
+export interface ReportSectionDTO {
+  section_number: number;
+  key: string;
+  title: string;
+  provenance: string;
+  warnings: string[];
+  summary: string;
+  rows: Record<string, unknown>[];
+}
+
+export interface NetworkDocumentationReportDTO {
+  project_id: string;
+  project_name: string;
+  environment: string;
+  generated_at: string;
+  unverified_warnings: string[];
+  provenance_counts: Record<string, number>;
+  sections: ReportSectionDTO[];
+}
+
+export interface DocumentationExportDTO {
+  id: string;
+  project_id: string;
+  export_format: DocumentationFormat;
+  file_path: string;
+  redaction_verified: boolean;
+  created_at: string;
+}
+
 export interface RecoveryRecordDTO {
   id: string;
   project_id: string;
@@ -555,6 +586,17 @@ export const neaApi = {
         body: JSON.stringify(payload),
       }
     ),
+  previewDocumentation: (projectId: string) =>
+    requestJson<NetworkDocumentationReportDTO>(
+      `/api/v1/projects/${projectId}/documentation/preview`
+    ),
+  listDocumentationExports: (projectId: string) =>
+    requestJson<DocumentationExportDTO[]>(`/api/v1/projects/${projectId}/documentation/exports`),
+  exportDocumentation: (projectId: string, format: DocumentationFormat) =>
+    requestJson<DocumentationExportDTO>(`/api/v1/projects/${projectId}/documentation/export`, {
+      method: "POST",
+      body: JSON.stringify({ format }),
+    }),
 };
 
 export function buildEventsWebSocketUrl(projectId: string): string {
