@@ -56,8 +56,8 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 | Phase 1 | Desktop & Core Runtime | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `c309e70` |
 | Phase 2 | Device Connection Engine | 8 / 8 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `fd49c40` |
 | Phase 3 | Device Driver Framework | 6 / 6 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `eb45bf0` |
-| Phase 4 | Discovery & Adaptive Investigation | 9 / 9 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 4 Verified |
-| Phase 5 | Requirement Importer | 0 / 6 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 4 | Discovery & Adaptive Investigation | 9 / 9 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `618f9d1` |
+| Phase 5 | Requirement Importer | 6 / 6 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 5 Verified |
 | Phase 6 | Network Planning, Reconciliation & Topology | 0 / 9 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 7 | Configuration Engine | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 8 | Skill Runner, Workflow & Deployment | 0 / 9 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
@@ -138,14 +138,14 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 **Tiêu chí nghiệm thu Phase 4**: Khám phá đa tầng từ thiết bị gốc tách bạch 3 trạng thái `Discovered`/`Reachable`/`Authenticated`, điều tra sự cố nhiều bước theo bằng chứng thay vì danh sách lệnh cứng và hiển thị đầy đủ trên GUI. -> **ĐÃ ĐẠT**
 
 ### Phase 5 - Requirement Importer
-- [ ] `P05.01` Xây dựng Importer đọc được DOCX, PDF, XLSX, CSV, TXT, PNG/JPG, sơ đồ mạng và file cấu hình sẵn có mà không yêu cầu lưu plaintext credentials trong thư mục Project. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P05.02` Xây dựng Requirement Parser nhận diện thiết bị và trích xuất VLAN, subnet, gateway, routing và firewall policy thành dữ liệu có cấu trúc kiểm thử được. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P05.03` Xây dựng bộ Contradiction Detection phát hiện các xung đột trong yêu cầu đầu vào. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P05.04` Xây dựng bộ Missing Information Detection chỉ rõ các thông tin bắt buộc còn thiếu trước khi lập kế hoạch. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P05.05` Tách bạch dữ liệu đã xác nhận với dữ liệu suy luận, ngăn chặn tuyệt đối việc tự biến giả định thành yêu cầu chính thức. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P05.06` Xây dựng luồng Human Confirmation cho phép người dùng rà soát và chỉnh sửa dữ liệu trích xuất trên GUI. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [x] `P05.01` Xây dựng Importer đọc được DOCX, PDF, XLSX, CSV, TXT, PNG/JPG, sơ đồ mạng và file cấu hình sẵn có mà không yêu cầu lưu plaintext credentials trong thư mục Project. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `network/requirements/importer.py` đọc DOCX/PDF/XLSX/CSV/TXT/CFG/ảnh, lọc sạch plaintext credentials trước khi lưu
+- [x] `P05.02` Xây dựng Requirement Parser nhận diện thiết bị và trích xuất VLAN, subnet, gateway, routing và firewall policy thành dữ liệu có cấu trúc kiểm thử được. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: `network/requirements/parser.py` trích xuất `device`, `vlan`, `subnet`, `routing`, `firewall_policy`, `wan_pppoe`, `service_profile`
+- [x] `P05.03` Xây dựng bộ Contradiction Detection phát hiện các xung đột trong yêu cầu đầu vào. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: Phát hiện xung đột VLAN, subnet IPv4 chồng lấn, trùng IP quản trị và policy đối nghịch
+- [x] `P05.04` Xây dựng bộ Missing Information Detection chỉ rõ các thông tin bắt buộc còn thiếu trước khi lập kế hoạch. | Trạng thái: `DONE` | Nhãn: `UNIT_VERIFIED` | Bằng chứng: Phát hiện VLAN thiếu subnet, PPPoE thiếu ISP VLAN hoặc Vault key, thiết bị thiếu vendor
+- [x] `P05.05` Tách bạch dữ liệu đã xác nhận với dữ liệu suy luận, ngăn chặn tuyệt đối việc tự biến giả định thành yêu cầu chính thức. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: Mọi dữ liệu tự trích xuất gắn mặc định `inferred` trong SQLite và chỉ sang `confirmed` sau thao tác duyệt
+- [x] `P05.06` Xây dựng luồng Human Confirmation cho phép người dùng rà soát và chỉnh sửa dữ liệu trích xuất trên GUI. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `network/requirements/service.py`, REST `/api/v1/projects/{id}/requirements*`, tab Requirements trên GUI, 34/34 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 89 file
 
-**Tiêu chí nghiệm thu Phase 5**: Đọc được bộ file mẫu đa định dạng, trích xuất đúng thiết bị và yêu cầu, bắt được mâu thuẫn/thiếu sót và cho phép người dùng chỉnh sửa xác nhận trên GUI.
+**Tiêu chí nghiệm thu Phase 5**: Đọc được bộ file mẫu đa định dạng, trích xuất đúng thiết bị và yêu cầu, bắt được mâu thuẫn/thiếu sót và cho phép người dùng chỉnh sửa xác nhận trên GUI. -> **ĐÃ ĐẠT**
 
 ### Phase 6 - Network Planning, Reconciliation & Topology
 - [ ] `P06.01` Xây dựng IP Address Management hỗ trợ IPv4, CIDR, subnet calculation, gateway allocation, DHCP pool, static allocation, phát hiện trùng IP và xung đột địa chỉ. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
@@ -271,7 +271,7 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | Mã Module | Tên Module | Tầng kiến trúc | Phase chính | Nhãn nghiệm thu | Ghi chú |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | MODULE 01 | Network Project Manager | Layer 3 | Phase 1 | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn thiện CRUD, Archive, Export/Import, Backup/Restore và cách ly Project |
-| MODULE 02 | Requirement Parser | Layer 3 | Phase 5 | `NOT_IMPLEMENTED` | Đọc file đa định dạng, bắt mâu thuẫn và thông tin thiếu |
+| MODULE 02 | Requirement Parser | Layer 3 | Phase 5 | `OFFLINE_INTEGRATION_VERIFIED` | Đọc file đa định dạng, lọc secrets, bắt mâu thuẫn, thiếu thông tin và Human Confirmation |
 | MODULE 03 | Device Discovery & Adaptive Investigation | Layer 3 & 4 | Phase 2, 4 | `OFFLINE_INTEGRATION_VERIFIED` | Multi-hop 3 trạng thái, 7 cơ chế kiểm soát và vòng lặp giả thuyết theo bằng chứng |
 | MODULE 04 | Device Driver Registry | Layer 4 | Phase 3 | `OFFLINE_INTEGRATION_VERIFIED` | Hợp đồng 13 phương thức sạch và Capability Registry cho Wave 1 và khung Wave 2 |
 | MODULE 05 | Network Planner & Service Profiles | Layer 3 | Phase 6 | `NOT_IMPLEMENTED` | IPAM, VLAN, Routing, Policy, WAN/PPPoE, Camera/NVR |
@@ -362,9 +362,10 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 2026-12-06 | `P01.01-P01.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Giai đoạn 1 và Phase 1 Vertical Slice: `ProjectService`, `WorkflowService` 8 trạng thái bền vững, `AppContainer`, FastAPI `/api/v1/*`, React + TypeScript + Vite Local Web App, khôi phục workflow sau restart; tích hợp lũy tiến `Phase 0 + Phase 1` đạt 20/20 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 48 file, `vite build` sạch | `3a33cb7`, `f5a2c11`, `c309e70` |
 | 2026-12-06 | `P02.01-P02.08` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 2 Device Connection Engine: Windows COM detection, Serial `pySerial`, SSH, NETCONF, RESTCONF, Vendor API, `ConnectionSessionManager` khóa độc quyền COM, `SecureTranscriptWriter` redaction và approval check DB; tích hợp lũy tiến `Phase 0 + 1 + 2` đạt 27/27 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 63 file | `fd49c40` |
 | 2026-12-06 | `P03.01-P03.06` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 3 Device Driver Framework: `BaseDeviceDriver` 13 phương thức tách Config Engine, `DriverRegistry`, `CapabilityRegistry`, Wave 1 Cisco/MikroTik/Fortinet, khung Wave 2 `NOT_IMPLEMENTED`, tài liệu `docs/DRIVER_SDK.md`; tích hợp lũy tiến `Phase 0-3` đạt 30/30 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 75 file | `eb45bf0` |
-| 2026-12-06 | `P04.01-P04.09` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 4 Discovery & Adaptive Investigation: `InventoryService` 3 trạng thái, `MultiHopDiscoveryEngine` đủ 7 cơ chế kiểm soát, `AdaptiveInvestigationEngine` nhánh động cắt tỉa thừa, API `/api/v1/discovery/serial-ports`, `/devices`, `/sessions`, `/hypotheses` và tab Devices & Sessions trên GUI; tích hợp lũy tiến `Phase 0-4` đạt 32/32 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 83 file, `vite build` sạch | `-` |
+| 2026-12-06 | `P04.01-P04.09` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 4 Discovery & Adaptive Investigation: `InventoryService` 3 trạng thái, `MultiHopDiscoveryEngine` đủ 7 cơ chế kiểm soát, `AdaptiveInvestigationEngine` nhánh động cắt tỉa thừa, API `/api/v1/discovery/serial-ports`, `/devices`, `/sessions`, `/hypotheses` và tab Devices & Sessions trên GUI; tích hợp lũy tiến `Phase 0-4` đạt 32/32 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 83 file, `vite build` sạch | `618f9d1` |
+| 2026-12-06 | `P05.01-P05.06` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 5 Requirement Importer: `DocumentImporter` DOCX/PDF/XLSX/CSV/TXT/ảnh không lưu plaintext secrets, `RequirementParser` tách `inferred`/`confirmed`, `Contradiction` & `MissingInfo` detection, API `/requirements*` và tab Requirements trên GUI; tích hợp lũy tiến `Phase 0-5` đạt 34/34 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 89 file, `vite build` sạch | `-` |
 
 ### Cảnh báo kỹ thuật và Blockers đang mở
 
 - **Môi trường phần cứng và đóng gói**: Chưa gắn thiết bị vật lý hoặc simulator GNS3/EVE-NG; `rustc` và `cargo` chưa cài trên máy phát triển nên Phase 1 đến Phase 13 ưu tiên chạy Local Web App với FastAPI + React/Vite.
-- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 5 - Requirement Importer** gồm đọc đa định dạng DOCX/PDF/XLSX/CSV/TXT/ảnh, Requirement Parser, Contradiction Detection, Missing Information Detection, tách biệt inferred và confirmed cùng màn hình Human Confirmation trên GUI.
+- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 6 - Network Planning, Reconciliation & Topology** gồm IPAM, VLAN/Physical/Logical Planner, Service Profile Camera/NVR, WAN/PPPoE không đoán tham số ISP, Reconciliation Engine và Topology Designer React Flow.

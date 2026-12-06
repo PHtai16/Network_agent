@@ -85,3 +85,11 @@ class DeviceRegistrationBody(BaseModel):
     management_ip: str | None = Field(default=None, max_length=64)
     role: str = Field(default="unknown", max_length=64)
     discovery_state: str = Field(default="Discovered")
+
+
+class ImportRequirementBody(BaseModel):
+    """HTTP payload for importing a plain-text or base64-encoded project file."""
+
+    filename: str = Field(min_length=3, max_length=255)
+    content_text: str | None = None
+    content_base64: str | None = None

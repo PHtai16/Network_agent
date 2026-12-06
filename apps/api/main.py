@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -18,6 +19,7 @@ from apps.api.schemas import (
     DeviceRegistrationBody,
     HealthResponse,
     ImportProjectRequest,
+    ImportRequirementBody,
     SkillSummaryResponse,
     TransitionWorkflowRequest,
 )
@@ -35,6 +37,12 @@ from core.workflow import WorkflowDetailDTO, WorkflowEventDTO
 from drivers.base.models import DeviceCapabilityProfile
 from network.inventory.service import DeviceDTO, DeviceRegistrationRequest, DiscoveryState
 from network.investigation.engine import HypothesisRecord
+from network.requirements.models import (
+    ConfirmRequirementRequest,
+    ImportedFileContent,
+    RequirementAnalysisReport,
+    RequirementItemDTO,
+)
 from transports.serial.connector import SerialPortInfo, detect_windows_com_ports
 from transports.session_manager.manager import ManagedSessionInfo
 
@@ -271,6 +279,56 @@ def create_app(
     )
     def list_project_hypotheses(project_id: str) -> list[HypothesisRecord]:
         return resolved_container.investigation_engine.list_hypotheses(project_id)
+
+    @app.post("/api/v1/projects/{project_id}/requirements/import")
+    def import_project_requirement(
+        project_id: str,
+        payload: ImportRequirementBody,
+    ) -> dict[str, Any]:
+        if payload.content_base64 is not None:
+            raw_bytes = base64.b64decode(payload.content_base64)
+        elif payload.content_text is not None:
+            raw_bytes = payload.content_text.encode("utf-8")
+        else:
+            raise ValidationError("Either content_text or content_base64 must be supplied")
+        file_content, items = resolved_container.requirement_service.import_file(
+            project_id=project_id,
+            filename=payload.filename,
+            raw_bytes=raw_bytes,
+        )
+        return {
+            "file": ImportedFileContent.model_validate(file_content).model_dump(mode="json"),
+            "requirements": [item.model_dump(mode="json") for item in items],
+        }
+
+    @app.get(
+        "/api/v1/projects/{project_id}/requirements",
+        response_model=list[RequirementItemDTO],
+    )
+    def list_project_requirements(project_id: str) -> list[RequirementItemDTO]:
+        return resolved_container.requirement_service.list_requirements(project_id)
+
+    @app.get(
+        "/api/v1/projects/{project_id}/requirements/analysis",
+        response_model=RequirementAnalysisReport,
+    )
+    def analyze_project_requirements(project_id: str) -> RequirementAnalysisReport:
+        return resolved_container.requirement_service.analyze_project_requirements(project_id)
+
+    @app.patch(
+        "/api/v1/projects/{project_id}/requirements/{requirement_id}",
+        response_model=RequirementItemDTO,
+    )
+    def confirm_project_requirement(
+        project_id: str,
+        requirement_id: str,
+        payload: ConfirmRequirementRequest,
+    ) -> RequirementItemDTO:
+        return resolved_container.requirement_service.confirm_or_update_requirement(
+            project_id=project_id,
+            requirement_id=requirement_id,
+            update=payload,
+        )
 
     dist_dir: Path = resolved_container.project_root / "apps" / "desktop" / "dist"
     assets_dir = dist_dir / "assets"

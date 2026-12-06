@@ -21,6 +21,7 @@ from drivers.base.registry import build_default_registries
 from network.discovery.engine import MultiHopDiscoveryEngine
 from network.inventory.service import InventoryService
 from network.investigation.engine import AdaptiveInvestigationEngine
+from network.requirements.service import RequirementService
 from security.audit.audit_logger import AuditLogService
 from security.credentials.vault import CredentialBackend, CredentialVaultService
 from security.redaction.redactor import SecretRedactor
@@ -85,6 +86,12 @@ class AppContainer:
             driver_registry=self.driver_registry,
         )
         self.investigation_engine = AdaptiveInvestigationEngine(self.session_factory)
+        self.requirement_service = RequirementService(
+            self.session_factory,
+            project_files_dir=self.settings.runtime_dir / "project_files",
+            redactor=self.redactor,
+            audit_service=self.audit_service,
+        )
         self.recovered_workflows: list[WorkflowSummaryDTO] = []
         self._started = False
 

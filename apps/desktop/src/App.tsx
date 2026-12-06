@@ -7,13 +7,15 @@ import {
   ManagedSessionInfo,
   neaApi,
   ProjectSummary,
+  RequirementAnalysis,
+  RequirementItem,
   SerialPortInfo,
   SkillSummary,
   WorkflowDetail,
   WorkflowEvent,
 } from "./api/client";
 
-type WorkspaceTab = "workflows" | "devices" | "skills" | "audit";
+type WorkspaceTab = "workflows" | "devices" | "requirements" | "skills" | "audit";
 
 const NEXT_TRANSITIONS: Record<string, string[]> = {
   PENDING: ["RUNNING", "CANCELLED"],
@@ -42,6 +44,10 @@ export function App() {
   const [devHostname, setDevHostname] = useState("");
   const [devVendor, setDevVendor] = useState("cisco");
   const [devIp, setDevIp] = useState("");
+  const [requirements, setRequirements] = useState<RequirementItem[]>([]);
+  const [reqAnalysis, setReqAnalysis] = useState<RequirementAnalysis | null>(null);
+  const [reqFilename, setReqFilename] = useState("network_spec.txt");
+  const [reqText, setReqText] = useState("");
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("workflows");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -79,13 +85,15 @@ export function App() {
   const loadProjectData = useCallback(async (projectId: string) => {
     setError(null);
     try {
-      const [wfs, audits, devs, sess, hyps, coms] = await Promise.all([
+      const [wfs, audits, devs, sess, hyps, coms, reqs, analysis] = await Promise.all([
         neaApi.listWorkflows(projectId),
         neaApi.listAudit(projectId),
         neaApi.listDevices(projectId),
         neaApi.listSessions(projectId),
         neaApi.listHypotheses(projectId),
         neaApi.listSerialPorts(),
+        neaApi.listRequirements(projectId),
+        neaApi.analyzeRequirements(projectId),
       ]);
       setWorkflows(wfs);
       setAuditLogs(audits);
@@ -93,6 +101,8 @@ export function App() {
       setSessions(sess);
       setHypotheses(hyps);
       setSerialPorts(coms);
+      setRequirements(reqs);
+      setReqAnalysis(analysis);
       setSelectedWorkflowId((prev) =>
         prev && wfs.some((w) => w.id === prev) ? prev : wfs[0]?.id ?? null
       );
@@ -366,6 +376,13 @@ export function App() {
               </button>
               <button
                 type="button"
+                className={activeTab === "requirements" ? "active" : ""}
+                onClick={() => setActiveTab("requirements")}
+              >
+                Requirements ({requirements.length})
+              </button>
+              <button
+                type="button"
                 className={activeTab === "skills" ? "active" : ""}
                 onClick={() => setActiveTab("skills")}
               >
@@ -577,6 +594,116 @@ export function App() {
                       ))}
                     </ul>
                   )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === "requirements" && (
+              <div className="workflows-layout">
+                <div className="workflows-column">
+                  <form
+                    className="inline-form"
+                    onSubmit={async (ev) => {
+                      ev.preventDefault();
+                      if (!selectedProjectId || !reqText.trim()) return;
+                      try {
+                        await neaApi.importRequirementText(selectedProjectId, {
+                          filename: reqFilename.trim() || "spec.txt",
+                          content_text: reqText,
+                        });
+                        setReqText("");
+                        await loadProjectData(selectedProjectId);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : "Failed to import spec");
+                      }
+                    }}
+                  >
+                    <input
+                      type="text"
+                      value={reqFilename}
+                      onChange={(e) => setReqFilename(e.target.value)}
+                      placeholder="Filename (.txt, .cfg, .csv)"
+                    />
+                    <input
+                      type="text"
+                      value={reqText}
+                      onChange={(e) => setReqText(e.target.value)}
+                      placeholder="Paste VLAN/subnet/device spec line..."
+                      required
+                    />
+                    <button type="submit" className="btn-primary">
+                      Import Spec
+                    </button>
+                  </form>
+
+                  {requirements.length === 0 ? (
+                    <p className="muted">No requirements extracted yet.</p>
+                  ) : (
+                    <ul className="workflow-list">
+                      {requirements.map((req) => (
+                        <li key={req.id} className="workflow-card">
+                          <div className="workflow-top">
+                            <strong>{req.title}</strong>
+                            <span className="state-badge">{req.confirmation_status}</span>
+                          </div>
+                          <p className="muted">{JSON.stringify(req.payload)}</p>
+                          <div className="transition-row">
+                            <button
+                              type="button"
+                              className="btn-chip"
+                              onClick={async () => {
+                                if (!selectedProjectId) return;
+                                await neaApi.confirmRequirement(selectedProjectId, req.id, {
+                                  confirmation_status: "confirmed",
+                                });
+                                await loadProjectData(selectedProjectId);
+                              }}
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-chip"
+                              onClick={async () => {
+                                if (!selectedProjectId) return;
+                                await neaApi.confirmRequirement(selectedProjectId, req.id, {
+                                  confirmation_status: "rejected",
+                                });
+                                await loadProjectData(selectedProjectId);
+                              }}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="events-column">
+                  <h3>Contradictions &amp; Missing Info</h3>
+                  {reqAnalysis && (
+                    <p className="muted">
+                      Confirmed: {reqAnalysis.confirmed_count} · Inferred:{" "}
+                      {reqAnalysis.inferred_count} · Ready:{" "}
+                      {reqAnalysis.ready_for_planning ? "Yes" : "No"}
+                    </p>
+                  )}
+                  <ul className="event-list">
+                    {(reqAnalysis?.contradictions ?? []).map((c, idx) => (
+                      <li key={`c-${idx}`} className="event-item">
+                        <span className="event-type">{c.code}</span>
+                        <span>{c.message}</span>
+                      </li>
+                    ))}
+                    {(reqAnalysis?.missing_info ?? []).map((m, idx) => (
+                      <li key={`m-${idx}`} className="event-item">
+                        <span className="event-type">{m.code}</span>
+                        <span>{m.message}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
             )}

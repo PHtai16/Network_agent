@@ -109,6 +109,28 @@ export interface HypothesisRecord {
   evidence: string[];
 }
 
+export interface RequirementItem {
+  id: string;
+  project_id: string;
+  category: string;
+  title: string;
+  payload: Record<string, unknown>;
+  confirmation_status: "inferred" | "confirmed" | "rejected";
+  source_file_id: string | null;
+  created_at: string;
+}
+
+export interface RequirementAnalysis {
+  project_id: string;
+  total_requirements: number;
+  inferred_count: number;
+  confirmed_count: number;
+  rejected_count: number;
+  contradictions: Array<{ code: string; severity: string; message: string }>;
+  missing_info: Array<{ code: string; category: string; message: string; required_for: string }>;
+  ready_for_planning: boolean;
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     headers: {
@@ -202,4 +224,31 @@ export const neaApi = {
     requestJson<ManagedSessionInfo[]>(`/api/v1/projects/${projectId}/sessions`),
   listHypotheses: (projectId: string) =>
     requestJson<HypothesisRecord[]>(`/api/v1/projects/${projectId}/hypotheses`),
+  listRequirements: (projectId: string) =>
+    requestJson<RequirementItem[]>(`/api/v1/projects/${projectId}/requirements`),
+  analyzeRequirements: (projectId: string) =>
+    requestJson<RequirementAnalysis>(`/api/v1/projects/${projectId}/requirements/analysis`),
+  importRequirementText: (
+    projectId: string,
+    payload: { filename: string; content_text: string }
+  ) =>
+    requestJson<Record<string, unknown>>(
+      `/api/v1/projects/${projectId}/requirements/import`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
+  confirmRequirement: (
+    projectId: string,
+    requirementId: string,
+    payload: { confirmation_status: "inferred" | "confirmed" | "rejected"; title?: string }
+  ) =>
+    requestJson<RequirementItem>(
+      `/api/v1/projects/${projectId}/requirements/${requirementId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }
+    ),
 };
