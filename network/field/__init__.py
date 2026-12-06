@@ -10,10 +10,14 @@ from network.field.service import (
     FieldBackupDTO,
     FieldOperationsService,
     IssuedFieldApproval,
+    OperatorConfirmationProof,
     RollbackGuideResult,
     StagedChangeRecord,
     TriageFinding,
     TriageReport,
+    format_approval_challenge_phrase,
+    hash_operator_pin,
+    verify_operator_pin,
 )
 
 __all__ = [
@@ -26,8 +30,12 @@ __all__ = [
     "FieldBackupDTO",
     "FieldOperationsService",
     "IssuedFieldApproval",
+    "OperatorConfirmationProof",
     "RollbackGuideResult",
     "StagedChangeRecord",
     "TriageFinding",
     "TriageReport",
+    "format_approval_challenge_phrase",
+    "hash_operator_pin",
+    "verify_operator_pin",
 ]

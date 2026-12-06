@@ -82,3 +82,16 @@ Tài liệu này rà soát toàn bộ 48 MCP tools hiện đăng ký trong [serv
 | `wireless-diagnostics` | Dự kiến V3.0 | `nea_list_devices`, `nea_run_show`, `nea_get_running_config`, `nea_search_vendor_docs`, `nea_search_knowledge` |
 | `device-configuration` | Dự kiến V3.0 | `nea_list_devices`, `nea_upsert_device`, `nea_get_running_config`, `nea_backup_config`, `nea_list_backups`, `nea_diff_configs`, `nea_list_vendor_docs`, `nea_get_vendor_config_reference`, `nea_search_vendor_docs`, `nea_stage_config`, `nea_apply_staged_config`, `nea_stage_batch_plan`, `nea_execute_batch_plan`, `nea_rollback_or_guide` |
 | `network-device-discovery` | Dự kiến V3.0 | `nea_list_com_ports`, `nea_list_devices`, `nea_upsert_device`, `nea_triage_device`, `nea_run_show`, `nea_ssh_jump_show`, `nea_get_topology`, `nea_run_reconciliation`, `nea_list_vendor_docs`, `nea_search_vendor_docs` |
+
+## 5. Kiểm toán 6 Vector Vượt rào Phê duyệt khi AI Host có Quyền Shell V3.0.2
+
+| STT | Vector tấn công giả định | Cơ chế khóa thực tế | Trạng thái |
+| :---: | :--- | :--- | :--- |
+| 1 | AI Host tự chạy `nea approve` trong shell nền hoặc môi trường có biến `CLAUDECODE`, `ANTIGRAVITY_AGENT`, `CI` | `issue_approval` bắt buộc `OperatorConfirmationProof` tương tác; CLI từ chối ngay khi không có TTY thật hoặc tồn tại biến môi trường agent | `PASS` offline |
+| 2 | AI Host pipe sẵn `echo YES` hoặc dùng tham số boolean để lừa bước xác nhận | `nea approve`, `nea deploy` và `nea bootstrap` sinh mã thử thách một lần `APPROVE <12_ky_tu_hash> <6_hex>` gắn hash kế hoạch và hỗ trợ PIN PBKDF2-HMAC-SHA256 lưu trong Credential Vault qua `--set-pin` | `PASS` offline |
+| 3 | AI Host gọi `nea deploy --yes` hoặc `nea bootstrap --yes` để lách denylist MCP | Cờ `--yes` cho lệnh ghi thật bị chặn ngay với mã thoát `1` và ghi sự kiện `field.approval.denied` | `PASS` offline |
+| 4 | Tái sử dụng token đã tiêu thụ hoặc dùng lại `batch_plan` đã áp dụng | Đánh dấu `consumed` trước khi mở kết nối, kiểm tra TTL, và chặn duyệt lại nếu bước trong plan đã ở trạng thái `applied` | `PASS` offline |
+| 5 | Sửa đổi `manifest.yaml`, danh sách lệnh `verify_commands` hoặc sửa trực tiếp `.runtime/field_approvals/*.json` sau khi duyệt | `commands_sha256` khóa cả `manifest_sha256`, `execution_order` và `verify_commands`; tùy chọn `approval_signing_key` xác minh toàn vẹn `record_hmac` trên tệp phê duyệt | `PASS` offline |
+| 6 | Cấp phê duyệt rỗng không có lệnh hoặc không gắn thiết bị cụ thể | Từ chối danh sách `commands` rỗng, `device_scope` rỗng và mọi `target_id` không tồn tại hoặc lệch hash | `PASS` offline |
+
+Giới hạn còn lại: khi người vận hành không cài PIN qua `nea approve --set-pin` và cấp quyền cho AI Host mở pseudo-terminal PTY tùy ý dưới cùng tài khoản OS mà không bật hộp thoại hỏi duyệt lệnh của Host, Host vẫn đọc được prompt thử thách ngay trên PTY đó. Khuyến nghị bắt buộc cài PIN phê duyệt và giữ chế độ hỏi duyệt trước khi chạy lệnh shell cục bộ.

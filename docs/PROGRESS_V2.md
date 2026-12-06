@@ -29,7 +29,8 @@ Tài liệu này theo dõi quá trình chuyển đổi Network Engineer Agent sa
 | `V2.8` | Mở rộng thư viện 47 kịch bản 7 nhóm, chấm điểm ground truth 7 trục và Workflow Memory 4 trạng thái | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `a08df10` |
 | `V2.9` | Dò CLI `?` chỉ đọc, map baud/port mặc định theo hãng, mở rộng Netmiko + cờ legacy SSH, siết bằng chứng `FIELD_VALIDATED` và cập nhật `KNOWN_LIMITATIONS.md` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `9feafb6` |
 | `V3.0-pilot` | Kiểm định sâu V2.9, bảng kiểm toán 48 MCP tools `MCP_TOOL_AUDIT_V3.md`, hợp đồng Portable Skill V3.0 và Skill pilot `network-troubleshooting` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `b54649a` |
-| `V3.0.1` | Cổng phê duyệt `FieldApprovalRecord` ngoài luồng `nea approve` cho MCP ghi, siết `attestation_key` và `transport_mode` cho `FIELD_VALIDATED`, test harness đa Host và checklist kiểm thử thủ công | `IN_PROGRESS` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (chưa `HOST_VERIFIED`; 6 Skill còn lại chưa tạo) |
+| `V3.0.1` | Cổng phê duyệt `FieldApprovalRecord` ngoài luồng `nea approve` cho MCP ghi, siết `attestation_key` và `transport_mode` cho `FIELD_VALIDATED`, test harness đa Host và checklist kiểm thử thủ công | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `9cccd58` |
+| `V3.0.2` | Khóa ranh giới shell/PTY bằng thử thách TTY một lần + PBKDF2 PIN, khóa `--yes`, bộ Host Benchmark 12 ca công khai/ẩn và kiểm tra thực địa Antigravity/Claude Code | `IN_PROGRESS` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (Host `BLOCKED`; V3.1 chưa mở khóa) |
 
 ## 3. Ma trận Hỗ trợ Hãng và Hệ điều hành
 

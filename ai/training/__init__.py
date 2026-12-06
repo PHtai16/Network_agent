@@ -10,6 +10,17 @@ from ai.training.engine import (
     WorkflowMemoryStore,
     build_training_loop,
 )
+from ai.training.host_benchmark import (
+    BENCHMARK_AXES,
+    BlindHostBenchmarkPrompt,
+    HostBenchmarkCase,
+    HostBenchmarkEvaluator,
+    HostBenchmarkReport,
+    HostBenchmarkScore,
+    HostDiagnosticResponse,
+    build_host_benchmark_suite,
+    export_blind_benchmark_pack,
+)
 from ai.training.models import (
     AgentScenarioSubmission,
     FieldValidationEvidenceRecord,
@@ -33,9 +44,16 @@ from ai.training.models import (
 )
 
 __all__ = [
+    "BENCHMARK_AXES",
     "AgentScenarioSubmission",
+    "BlindHostBenchmarkPrompt",
     "ContinuousLearningLoop",
     "FieldValidationEvidenceRecord",
+    "HostBenchmarkCase",
+    "HostBenchmarkEvaluator",
+    "HostBenchmarkReport",
+    "HostBenchmarkScore",
+    "HostDiagnosticResponse",
     "LearningCycleReport",
     "LearningGap",
     "NetworkScenario",
@@ -56,8 +74,10 @@ __all__ = [
     "WorkflowMemoryRecord",
     "WorkflowMemoryStore",
     "WorkflowStep",
+    "build_host_benchmark_suite",
     "build_scenario_catalog",
     "build_training_loop",
     "compute_evidence_attestation_hmac",
     "compute_evidence_sha256",
+    "export_blind_benchmark_pack",
 ]

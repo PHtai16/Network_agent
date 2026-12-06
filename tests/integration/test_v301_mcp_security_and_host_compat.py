@@ -24,7 +24,12 @@ from core.exceptions import TimeoutError as NEATimeoutError
 from core.exceptions import ValidationError
 from database.models import AuditLogModel
 from database.session import session_scope
-from network.field.service import FieldApprovalRecord, StagedChangeRecord
+from network.field.service import (
+    FieldApprovalRecord,
+    OperatorConfirmationProof,
+    StagedChangeRecord,
+    format_approval_challenge_phrase,
+)
 from network.inventory.field_inventory import FieldDeviceRecord
 from security.credentials.vault import CredentialStoreRequest, InMemoryCredentialBackend
 from transports.base import (
@@ -388,6 +393,23 @@ def test_v301_stdio_mcp_discovery_skill_portability_and_fail_closed_writes(
         proc.wait(timeout=10)
 
 
+def _make_proof(content_hash: str) -> OperatorConfirmationProof:
+    code = "123456"
+    return OperatorConfirmationProof(
+        challenge_code=code,
+        confirmation_phrase=format_approval_challenge_phrase(content_hash, code),
+        tty_verified=True,
+        pin_verified=False,
+        verification_strength="interactive_tty_challenge",
+    )
+
+
+def _echo_challenge(prompt: str) -> str:
+    m = re.search(r"'(APPROVE [A-Za-z0-9]+ [A-F0-9]+)'", prompt)
+    assert m is not None
+    return m.group(1)
+
+
 def test_v301_out_of_band_approval_lifecycle_expiry_replay_tamper_and_timeout_audit(
     tmp_runtime_settings: NEASettings,
     tmp_path: Path,
@@ -448,6 +470,7 @@ def test_v301_out_of_band_approval_lifecycle_expiry_replay_tamper_and_timeout_au
                 expected_hash=high_staged.diff_hash,
                 approver="llm",
                 acknowledge_lockout_risk=True,
+                confirmation_proof=_make_proof(high_staged.diff_hash),
             )
         with pytest.raises(ValidationError):
             container.field_ops.issue_approval(
@@ -456,9 +479,10 @@ def test_v301_out_of_band_approval_lifecycle_expiry_replay_tamper_and_timeout_au
                 expected_hash=high_staged.diff_hash,
                 approver="tai.nguyen",
                 acknowledge_lockout_risk=False,
+                confirmation_proof=_make_proof(high_staged.diff_hash),
             )
 
-        # Out-of-band approval issued cleanly via `nea approve` CLI
+        # Out-of-band approval issued cleanly via `nea approve` CLI on interactive TTY
         _ = capsys.readouterr()
         exit_code = cli_main(
             [
@@ -473,7 +497,10 @@ def test_v301_out_of_band_approval_lifecycle_expiry_replay_tamper_and_timeout_au
                 "tai.nguyen",
                 "--ack-lockout",
                 "--json",
-            ]
+            ],
+            input_fn=_echo_challenge,
+            is_tty_fn=lambda: True,
+            env={},
         )
         assert exit_code == 0
         cli_apr = json.loads(capsys.readouterr().out)
@@ -550,6 +577,7 @@ def test_v301_out_of_band_approval_lifecycle_expiry_replay_tamper_and_timeout_au
             expected_hash=high_staged.diff_hash,
             approver="tai.nguyen",
             acknowledge_lockout_risk=True,
+            confirmation_proof=_make_proof(high_staged.diff_hash),
         )
         ok_resp = mcp.handle_request(
             {
@@ -602,6 +630,7 @@ def test_v301_out_of_band_approval_lifecycle_expiry_replay_tamper_and_timeout_au
             target_id=fail_staged.change_id,
             expected_hash=fail_staged.diff_hash,
             approver="tai.nguyen",
+            confirmation_proof=_make_proof(fail_staged.diff_hash),
         )
         timeout_push_hosts.add("10.40.0.12")
         timeout_resp = mcp.handle_request(
@@ -682,6 +711,7 @@ def test_v301_out_of_band_approval_lifecycle_expiry_replay_tamper_and_timeout_au
             target_id=plan.plan_id,
             expected_hash=plan.plan_hash,
             approver="tai.nguyen",
+            confirmation_proof=_make_proof(plan.plan_hash),
         )
         fail_hosts.add("10.40.0.12")
         batch_resp = mcp.handle_request(

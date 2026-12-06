@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import hashlib
+import hmac
 import importlib.metadata
 import json
+import os
+import secrets
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
@@ -20,6 +24,8 @@ from rich.table import Table
 from apps.api.main import create_app
 from configs.settings import load_settings
 from core.application_services.container import AppContainer
+from core.exceptions import ApprovalRequiredError, NEAError
+from network.field.service import OperatorConfirmationProof, format_approval_challenge_phrase
 from network.inventory.field_inventory import FieldDeviceRecord
 from security.credentials.vault import CredentialBackend, CredentialStoreRequest
 from transports.base import (
@@ -185,11 +191,17 @@ def build_parser() -> argparse.ArgumentParser:
     apr_tgt = p_apr.add_mutually_exclusive_group(required=True)
     apr_tgt.add_argument("--change", dest="change_id", help="Staged change_id to approve")
     apr_tgt.add_argument("--plan", dest="plan_id", help="Staged batch plan_id to approve")
+    apr_tgt.add_argument(
+        "--set-pin",
+        action="store_true",
+        help="Configure an interactive PBKDF2-hashed operator approval PIN in Credential Vault",
+    )
     p_apr.add_argument(
         "--hash",
         "--diff-hash",
         "--plan-hash",
-        required=True,
+        required=False,
+        default="",
         dest="expected_hash",
         help="Exact diff_hash or plan_hash shown during staging",
     )
@@ -294,6 +306,8 @@ def main(
     credential_backend: CredentialBackend | None = None,
     input_fn: Callable[[str], str] = input,
     password_fn: Callable[[str], str] = getpass.getpass,
+    is_tty_fn: Callable[[], bool] | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> int:
     """Run Offline Field CLI subcommands, health checks, or optional Web GUI."""
     args = build_parser().parse_args(argv)
@@ -374,13 +388,34 @@ def main(
             return _handle_backup_cli(args, container)
 
         if args.command == "bootstrap":
-            return _handle_bootstrap_cli(args, container, input_fn=input_fn)
+            return _handle_bootstrap_cli(
+                args,
+                container,
+                input_fn=input_fn,
+                password_fn=password_fn,
+                is_tty_fn=is_tty_fn,
+                env=env,
+            )
 
         if args.command == "deploy":
-            return _handle_deploy_cli(args, container, input_fn=input_fn)
+            return _handle_deploy_cli(
+                args,
+                container,
+                input_fn=input_fn,
+                password_fn=password_fn,
+                is_tty_fn=is_tty_fn,
+                env=env,
+            )
 
         if args.command == "approve":
-            return _handle_approve_cli(args, container)
+            return _handle_approve_cli(
+                args,
+                container,
+                input_fn=input_fn,
+                password_fn=password_fn,
+                is_tty_fn=is_tty_fn,
+                env=env,
+            )
 
         if args.command == "docs":
             return _handle_docs_cli(args, container)
@@ -552,6 +587,9 @@ def _handle_bootstrap_cli(
     container: AppContainer,
     *,
     input_fn: Callable[[str], str],
+    password_fn: Callable[[str], str] = getpass.getpass,
+    is_tty_fn: Callable[[], bool] | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> int:
     raw_text = args.config_file.read_text(encoding="utf-8")
     lines = [ln.rstrip() for ln in raw_text.splitlines() if ln.strip()]
@@ -582,11 +620,39 @@ def _handle_bootstrap_cli(
         console.print("[cyan]Dry-run mode: no commands sent to serial console.[/cyan]")
         return 0
 
-    if not args.yes:
-        reply = input_fn("Type YES to push bootstrap commands over serial console: ").strip()
-        if reply != "YES":
-            console.print("Aborted by operator.")
-            return 1
+    if args.yes:
+        if container.audit_service is not None:
+            container.audit_service.record(
+                actor=getpass.getuser(),
+                action="field.approval.denied",
+                resource_type="bootstrap",
+                resource_id=str(args.com_port),
+                outcome="denied",
+                details={"reason": "non_interactive_yes_blocked"},
+            )
+        console.print(
+            "[red]Blocked:[/red] non-interactive '--yes' bypass is disabled for live bootstrap."
+        )
+        return 1
+
+    cfg_hash = hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+    try:
+        _prompt_interactive_confirmation(
+            target_kind="bootstrap",
+            target_id=str(args.com_port),
+            expected_hash=cfg_hash,
+            devices=[str(args.com_port)],
+            highest_risk=lockout.risk_level,
+            container=container,
+            approver=getpass.getuser(),
+            input_fn=input_fn,
+            password_fn=password_fn,
+            is_tty_fn=is_tty_fn,
+            env=env,
+        )
+    except NEAError as exc:
+        console.print(f"[red]Bootstrap approval blocked:[/red] {exc.message}")
+        return 1
 
     effective_baud = (
         args.baudrate
@@ -614,6 +680,9 @@ def _handle_deploy_cli(
     container: AppContainer,
     *,
     input_fn: Callable[[str], str],
+    password_fn: Callable[[str], str] = getpass.getpass,
+    is_tty_fn: Callable[[], bool] | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> int:
     plan = container.field_ops.stage_batch_plan(args.manifest_path)
     if not args.as_json:
@@ -646,18 +715,57 @@ def _handle_deploy_cli(
             console.print(f"Dry-run complete: {report.dry_run_count} step(s) validated.")
         return 0
 
-    if not args.yes:
-        answer = input_fn(f"Type YES to execute plan_hash={plan.plan_hash[:12]}: ").strip()
-        if answer != "YES":
-            console.print("Deployment cancelled by operator.")
-            return 1
+    if args.yes:
+        if container.audit_service is not None:
+            container.audit_service.record(
+                actor=getpass.getuser(),
+                action="field.approval.denied",
+                resource_type="batch_plan",
+                resource_id=plan.plan_id,
+                outcome="denied",
+                details={"reason": "non_interactive_yes_blocked"},
+            )
+        sys.stderr.write(
+            "Blocked: non-interactive '--yes' bypass is disabled for live deploy writes.\n"
+        )
+        return 1
 
-    report = container.field_ops.execute_batch_plan(
-        plan.plan_id,
-        confirm_plan_hash=plan.plan_hash,
-        confirmed_by_human=True,
-        dry_run=False,
-    )
+    devices = [s.device_name for s in plan.staged_changes]
+    try:
+        proof = _prompt_interactive_confirmation(
+            target_kind="batch_plan",
+            target_id=plan.plan_id,
+            expected_hash=plan.plan_hash,
+            devices=devices,
+            highest_risk=plan.highest_risk,
+            container=container,
+            approver=getpass.getuser(),
+            input_fn=input_fn,
+            password_fn=password_fn,
+            is_tty_fn=is_tty_fn,
+            env=env,
+        )
+        issued = container.field_ops.issue_approval(
+            target_kind="batch_plan",
+            target_id=plan.plan_id,
+            expected_hash=plan.plan_hash,
+            approver=getpass.getuser(),
+            acknowledge_lockout_risk=plan.highest_risk in {"HIGH", "CRITICAL"},
+            confirmation_proof=proof,
+        )
+        report = container.field_ops.execute_batch_plan(
+            plan.plan_id,
+            confirm_plan_hash=plan.plan_hash,
+            approval_id=issued.record.approval_id,
+            approval_token=issued.approval_token,
+            require_approval_token=True,
+            actor=getpass.getuser(),
+            dry_run=False,
+        )
+    except NEAError as exc:
+        sys.stderr.write(f"Deploy approval blocked: {exc.message}\n")
+        return 1
+
     if args.as_json:
         print(report.model_dump_json(indent=2))
     else:
@@ -668,19 +776,230 @@ def _handle_deploy_cli(
     return 0 if report.failed_count == 0 else 2
 
 
-def _handle_approve_cli(args: argparse.Namespace, container: AppContainer) -> int:
+_AUTOMATED_SHELL_ENV_VARS: tuple[str, ...] = (
+    "CI",
+    "GITHUB_ACTIONS",
+    "CLAUDECODE",
+    "ANTIGRAVITY_AGENT",
+    "NEA_NON_INTERACTIVE",
+    "NEA_DISABLE_INTERACTIVE_APPROVAL",
+)
+
+
+def _default_is_tty() -> bool:
+    return bool(getattr(sys.stdin, "isatty", lambda: False)()) and bool(
+        getattr(sys.stdout, "isatty", lambda: False)()
+    )
+
+
+def _assert_interactive_operator_channel(
+    *,
+    target_kind: str,
+    target_id: str,
+    container: AppContainer,
+    approver: str,
+    is_tty_fn: Callable[[], bool] | None,
+    env: Mapping[str, str] | None,
+) -> Mapping[str, str]:
+    active_env = os.environ if env is None else env
+    for key in _AUTOMATED_SHELL_ENV_VARS:
+        val = str(active_env.get(key, "")).strip().lower()
+        if val and val not in {"0", "false", "no"}:
+            if container.audit_service is not None:
+                container.audit_service.record(
+                    actor=approver,
+                    action="field.approval.denied",
+                    resource_type=target_kind,
+                    resource_id=target_id,
+                    outcome="denied",
+                    details={"reason": "automated_agent_env", "env_var": key},
+                )
+            raise ApprovalRequiredError(
+                f"Interactive approval blocked in automated environment ({key} is set)."
+            )
+    tty_checker = is_tty_fn or _default_is_tty
+    if not tty_checker():
+        if container.audit_service is not None:
+            container.audit_service.record(
+                actor=approver,
+                action="field.approval.denied",
+                resource_type=target_kind,
+                resource_id=target_id,
+                outcome="denied",
+                details={"reason": "non_interactive_tty"},
+            )
+        raise ApprovalRequiredError(
+            "Interactive operator approval requires a real TTY; piped or headless shell denied."
+        )
+    return active_env
+
+
+def _prompt_interactive_confirmation(
+    *,
+    target_kind: str,
+    target_id: str,
+    expected_hash: str,
+    devices: Sequence[str],
+    highest_risk: str,
+    container: AppContainer,
+    approver: str,
+    input_fn: Callable[[str], str],
+    password_fn: Callable[[str], str],
+    is_tty_fn: Callable[[], bool] | None,
+    env: Mapping[str, str] | None,
+) -> OperatorConfirmationProof:
+    active_env = _assert_interactive_operator_channel(
+        target_kind=target_kind,
+        target_id=target_id,
+        container=container,
+        approver=approver,
+        is_tty_fn=is_tty_fn,
+        env=env,
+    )
+    challenge = secrets.token_hex(3).upper()
+    expected_phrase = format_approval_challenge_phrase(expected_hash, challenge)
+    device_list = ", ".join(devices)
+    prompt_msg = (
+        f"[NEA Approval] kind={target_kind} id={target_id} devices=[{device_list}] "
+        f"risk={highest_risk} hash={expected_hash[:12]}\n"
+        f"Type exact phrase '{expected_phrase}' to authorize: "
+    )
+    typed = input_fn(prompt_msg).strip()
+    if not hmac.compare_digest(typed, expected_phrase):
+        if container.audit_service is not None:
+            container.audit_service.record(
+                actor=approver,
+                action="field.approval.denied",
+                resource_type=target_kind,
+                resource_id=target_id,
+                outcome="denied",
+                details={"reason": "challenge_mismatch"},
+            )
+        raise ApprovalRequiredError("Interactive challenge phrase did not match; approval denied.")
+
+    pin_required = (
+        container.field_ops.has_operator_approval_pin()
+        or str(active_env.get("NEA_REQUIRE_APPROVAL_PIN", "")).strip() == "1"
+    )
+    pin_verified = False
+    if pin_required:
+        if not container.field_ops.has_operator_approval_pin():
+            if container.audit_service is not None:
+                container.audit_service.record(
+                    actor=approver,
+                    action="field.approval.denied",
+                    resource_type=target_kind,
+                    resource_id=target_id,
+                    outcome="denied",
+                    details={"reason": "pin_not_configured"},
+                )
+            raise ApprovalRequiredError(
+                "NEA_REQUIRE_APPROVAL_PIN=1 is set but no operator PIN is configured; "
+                "run 'nea approve --set-pin' interactively first."
+            )
+        raw_pin = password_fn("Operator approval PIN: ")
+        if not container.field_ops.verify_operator_approval_pin(raw_pin):
+            if container.audit_service is not None:
+                container.audit_service.record(
+                    actor=approver,
+                    action="field.approval.denied",
+                    resource_type=target_kind,
+                    resource_id=target_id,
+                    outcome="denied",
+                    details={"reason": "invalid_operator_pin"},
+                )
+            raise ApprovalRequiredError("Operator approval PIN verification failed.")
+        pin_verified = True
+
+    return OperatorConfirmationProof(
+        challenge_code=challenge,
+        confirmation_phrase=typed,
+        tty_verified=True,
+        pin_verified=pin_verified,
+        verification_strength=(
+            "interactive_tty_challenge_plus_pin"
+            if pin_verified
+            else "interactive_tty_challenge"
+        ),
+    )
+
+
+def _handle_approve_cli(
+    args: argparse.Namespace,
+    container: AppContainer,
+    *,
+    input_fn: Callable[[str], str],
+    password_fn: Callable[[str], str],
+    is_tty_fn: Callable[[], bool] | None,
+    env: Mapping[str, str] | None,
+) -> int:
+    if args.set_pin:
+        try:
+            _assert_interactive_operator_channel(
+                target_kind="operator_pin",
+                target_id="nea-operator-approval-pin",
+                container=container,
+                approver=args.approver,
+                is_tty_fn=is_tty_fn,
+                env=env,
+            )
+            pin1 = password_fn("Enter new operator approval PIN (min 6 chars): ")
+            pin2 = password_fn("Confirm operator approval PIN: ")
+            if not hmac.compare_digest(pin1.strip(), pin2.strip()):
+                sys.stderr.write("Approval PIN entries did not match.\n")
+                return 1
+            container.field_ops.set_operator_approval_pin(pin1, actor=args.approver)
+            console.print(
+                "[green]Operator approval PIN stored securely in Credential Vault.[/green]"
+            )
+            return 0
+        except NEAError as exc:
+            sys.stderr.write(f"Approval PIN setup blocked: {exc.message}\n")
+            return 1
+
+    if not args.expected_hash:
+        sys.stderr.write("--hash is required when approving a --change or --plan.\n")
+        return 1
+
     target_kind: Literal["staged_change", "batch_plan"] = (
         "staged_change" if args.change_id else "batch_plan"
     )
     target_id = str(args.change_id or args.plan_id)
-    issued = container.field_ops.issue_approval(
-        target_kind=target_kind,
-        target_id=target_id,
-        expected_hash=args.expected_hash,
-        approver=args.approver,
-        ttl_minutes=args.ttl_minutes,
-        acknowledge_lockout_risk=args.ack_lockout,
-    )
+    try:
+        if target_kind == "staged_change":
+            staged = container.field_ops._load_staged(target_id)
+            devices = [staged.device_name]
+            highest_risk: str = staged.anti_lockout.risk_level
+        else:
+            plan = container.field_ops._load_plan(target_id)
+            devices = [s.device_name for s in plan.staged_changes]
+            highest_risk = plan.highest_risk
+        proof = _prompt_interactive_confirmation(
+            target_kind=target_kind,
+            target_id=target_id,
+            expected_hash=args.expected_hash,
+            devices=devices,
+            highest_risk=highest_risk,
+            container=container,
+            approver=args.approver,
+            input_fn=input_fn,
+            password_fn=password_fn,
+            is_tty_fn=is_tty_fn,
+            env=env,
+        )
+        issued = container.field_ops.issue_approval(
+            target_kind=target_kind,
+            target_id=target_id,
+            expected_hash=args.expected_hash,
+            approver=args.approver,
+            ttl_minutes=args.ttl_minutes,
+            acknowledge_lockout_risk=args.ack_lockout,
+            confirmation_proof=proof,
+        )
+    except NEAError as exc:
+        sys.stderr.write(f"Approval denied: {exc.message}\n")
+        return 1
+
     if args.as_json:
         print(
             json.dumps(
@@ -692,6 +1011,7 @@ def _handle_approve_cli(args: argparse.Namespace, container: AppContainer) -> in
                     "device_scope": issued.record.device_scope,
                     "content_hash": issued.record.content_hash,
                     "highest_risk": issued.record.highest_risk,
+                    "verification_strength": issued.record.verification_strength,
                     "expires_at": issued.record.expires_at.isoformat(),
                 },
                 indent=2,
@@ -701,6 +1021,7 @@ def _handle_approve_cli(args: argparse.Namespace, container: AppContainer) -> in
         console.print(f"Approval ID: {issued.record.approval_id}")
         console.print(f"Approval Token (one-time): {issued.approval_token}")
         console.print(f"Devices: {', '.join(issued.record.device_scope)}")
+        console.print(f"Verification Strength: {issued.record.verification_strength}")
         console.print(f"Expires At: {issued.record.expires_at.isoformat()}")
     return 0
 

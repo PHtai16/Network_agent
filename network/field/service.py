@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 from core.exceptions import (
     ApprovalInvalidatedError,
@@ -32,7 +32,7 @@ from drivers.base.registry import CapabilityRegistry, DriverRegistry
 from network.configuration.anti_lockout import AntiLockoutAnalyzer, AntiLockoutReport
 from network.inventory.field_inventory import FieldDeviceInventory, FieldDeviceRecord
 from security.audit.audit_logger import AuditLogService
-from security.credentials.vault import CredentialVaultService
+from security.credentials.vault import CredentialStoreRequest, CredentialVaultService
 from security.redaction.redactor import SecretRedactor
 from transports.base import (
     CommandResult,
@@ -332,6 +332,56 @@ _AUTOMATED_APPROVERS: frozenset[str] = frozenset(
 )
 
 
+_OPERATOR_PIN_VAULT_KEY = "nea-operator-approval-pin"
+_PIN_PBKDF2_ITERATIONS = 200_000
+
+
+def hash_operator_pin(pin: str) -> str:
+    """Hash a human operator approval PIN with PBKDF2-HMAC-SHA256 and a random 16-byte salt."""
+    cleaned = pin.strip()
+    if len(cleaned) < 6:
+        raise ValidationError("Operator approval PIN must be at least 6 characters")
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", cleaned.encode("utf-8"), salt, _PIN_PBKDF2_ITERATIONS)
+    return f"pbkdf2_sha256${salt.hex()}${digest.hex()}"
+
+
+def verify_operator_pin(pin: str, encoded: str) -> bool:
+    """Verify an operator approval PIN against a stored PBKDF2-HMAC-SHA256 hash."""
+    cleaned = pin.strip()
+    if not cleaned:
+        return False
+    parts = encoded.strip().split("$")
+    if len(parts) != 3 or parts[0] != "pbkdf2_sha256":
+        return False
+    try:
+        salt = bytes.fromhex(parts[1])
+        expected = bytes.fromhex(parts[2])
+    except ValueError:
+        return False
+    actual = hashlib.pbkdf2_hmac("sha256", cleaned.encode("utf-8"), salt, _PIN_PBKDF2_ITERATIONS)
+    return hmac.compare_digest(actual, expected)
+
+
+def format_approval_challenge_phrase(content_hash: str, challenge_code: str) -> str:
+    """Build exact one-time interactive confirmation phrase bound to target content hash."""
+    return f"APPROVE {content_hash.strip()[:12]} {challenge_code.strip().upper()}"
+
+
+class OperatorConfirmationProof(BaseModel):
+    """Proof of interactive human operator confirmation captured over a real TTY."""
+
+    challenge_code: str = Field(min_length=6, max_length=32)
+    confirmation_phrase: str = Field(min_length=10, max_length=128)
+    tty_verified: bool
+    pin_verified: bool = False
+    verification_strength: Literal[
+        "interactive_tty_challenge",
+        "interactive_tty_challenge_plus_pin",
+    ]
+    confirmed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
 class FieldApprovalRecord(BaseModel):
     """Out-of-band single-use expiring approval bound to device(s), hash, and commands."""
 
@@ -343,6 +393,12 @@ class FieldApprovalRecord(BaseModel):
     commands_sha256: str
     highest_risk: str
     lockout_acknowledged: bool = False
+    tty_verified: bool = True
+    pin_verified: bool = False
+    verification_strength: Literal[
+        "interactive_tty_challenge",
+        "interactive_tty_challenge_plus_pin",
+    ] = "interactive_tty_challenge"
     approver: str
     os_user: str
     issued_at: datetime
@@ -351,6 +407,7 @@ class FieldApprovalRecord(BaseModel):
     status: Literal["active", "consumed", "revoked", "expired"] = "active"
     consumed_at: datetime | None = None
     consumed_by: str | None = None
+    record_hmac: str | None = None
 
 
 class IssuedFieldApproval(BaseModel):
@@ -358,6 +415,29 @@ class IssuedFieldApproval(BaseModel):
 
     record: FieldApprovalRecord
     approval_token: str
+
+
+def _compute_approval_record_hmac(record: FieldApprovalRecord, key: bytes) -> str:
+    canonical = "|".join(
+        [
+            record.approval_id,
+            record.target_kind,
+            record.target_id,
+            ",".join(record.device_scope),
+            record.content_hash,
+            record.commands_sha256,
+            record.highest_risk,
+            str(record.lockout_acknowledged).lower(),
+            record.approver,
+            record.os_user,
+            record.issued_at.isoformat(),
+            record.expires_at.isoformat(),
+            record.token_hash,
+            record.status,
+            record.verification_strength,
+        ]
+    )
+    return hmac.new(key, canonical.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def _assert_safe_record_id(value: str, *, label: str) -> str:
@@ -385,6 +465,7 @@ def _compute_commands_sha256_for_change(staged: StagedChangeRecord) -> str:
         "device": staged.device_name,
         "vendor": staged.vendor,
         "commands": staged.commands,
+        "verify_commands": staged.verify_commands,
         "diff_hash": staged.diff_hash,
     }
     encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
@@ -392,18 +473,30 @@ def _compute_commands_sha256_for_change(staged: StagedChangeRecord) -> str:
 
 
 def _compute_commands_sha256_for_plan(
+    plan: BatchStagedPlan,
     staged_records: Sequence[StagedChangeRecord],
 ) -> str:
-    payload = [
-        {
-            "change_id": s.change_id,
-            "device": s.device_name,
-            "vendor": s.vendor,
-            "commands": s.commands,
-            "diff_hash": s.diff_hash,
-        }
-        for s in staged_records
-    ]
+    manifest_file = Path(plan.manifest_path)
+    if not manifest_file.is_file():
+        raise ApprovalInvalidatedError(
+            f"Referenced batch manifest missing on disk: {plan.manifest_path}"
+        )
+    manifest_sha256 = hashlib.sha256(manifest_file.read_bytes()).hexdigest()
+    payload = {
+        "execution_order": list(plan.execution_order),
+        "manifest_sha256": manifest_sha256,
+        "steps": [
+            {
+                "change_id": s.change_id,
+                "device": s.device_name,
+                "vendor": s.vendor,
+                "commands": s.commands,
+                "verify_commands": s.verify_commands,
+                "diff_hash": s.diff_hash,
+            }
+            for s in staged_records
+        ],
+    }
     encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
@@ -433,6 +526,7 @@ class FieldOperationsService:
         audit_service: AuditLogService | None = None,
         transport_factory: Callable[[ConnectionConfig], DeviceTransport] | None = None,
         allowed_file_roots: Sequence[Path] | None = None,
+        approval_signing_key: bytes | None = None,
     ) -> None:
         self._runtime_dir = runtime_dir
         self._inventory = inventory
@@ -448,6 +542,7 @@ class FieldOperationsService:
             if allowed_file_roots is not None
             else None
         )
+        self._approval_signing_key = approval_signing_key
         self._guard = ReadOnlyCommandGuard()
         self._lockout = AntiLockoutAnalyzer()
         self._jump = SshJumpExecutor(redactor=redactor, guard=self._guard)
@@ -458,6 +553,46 @@ class FieldOperationsService:
         self._backups_dir = runtime_dir / "backups" / "field"
         self._triage_dir = runtime_dir / "triage"
 
+    def set_operator_approval_pin(self, pin: str, *, actor: str) -> None:
+        """Store PBKDF2-hashed interactive operator approval PIN in the Credential Vault."""
+        human = _validate_human_approver(actor)
+        self._redactor.register_secret(pin.strip())
+        encoded = hash_operator_pin(pin)
+        self._vault.store_credential(
+            CredentialStoreRequest(
+                vault_key=_OPERATOR_PIN_VAULT_KEY,
+                scope="approval",
+                secret_value=SecretStr(encoded),
+                username_hint=human,
+            )
+        )
+        if self._audit is not None:
+            self._audit.record(
+                actor=human,
+                action="field.approval.pin_configured",
+                resource_type="operator_pin",
+                resource_id=_OPERATOR_PIN_VAULT_KEY,
+                outcome="success",
+                details={"os_user": getpass.getuser()},
+            )
+
+    def has_operator_approval_pin(self) -> bool:
+        """Return True if an operator approval PIN hash is enrolled in the Credential Vault."""
+        try:
+            _ = self._vault.retrieve_secret(_OPERATOR_PIN_VAULT_KEY)
+            return True
+        except NotFoundError:
+            return False
+
+    def verify_operator_approval_pin(self, pin: str) -> bool:
+        """Check whether ``pin`` matches the stored PBKDF2-HMAC-SHA256 approval PIN."""
+        self._redactor.register_secret(pin.strip())
+        try:
+            encoded = self._vault.retrieve_secret(_OPERATOR_PIN_VAULT_KEY)
+        except NotFoundError:
+            return False
+        return verify_operator_pin(pin, encoded)
+
     def issue_approval(
         self,
         *,
@@ -467,18 +602,36 @@ class FieldOperationsService:
         approver: str,
         ttl_minutes: int = 15,
         acknowledge_lockout_risk: bool = False,
+        confirmation_proof: OperatorConfirmationProof | None = None,
+        require_pin: bool = False,
     ) -> IssuedFieldApproval:
-        """Issue an out-of-band single-use expiring approval token bound to exact content."""
+        """Issue an out-of-band single-use expiring approval token after TTY confirmation."""
         human = _validate_human_approver(approver)
         if ttl_minutes < 1 or ttl_minutes > 120:
             raise ValidationError("Approval TTL must be between 1 and 120 minutes")
         safe_target_id = _assert_safe_record_id(target_id, label="target_id")
+
+        def _deny_issue(reason: str, exc_cls: type[Exception], msg: str) -> None:
+            if self._audit is not None:
+                self._audit.record(
+                    actor=human,
+                    action="field.approval.denied",
+                    resource_type=target_kind,
+                    resource_id=safe_target_id,
+                    outcome="denied",
+                    details={"reason": reason},
+                )
+            raise exc_cls(msg)
 
         if target_kind == "staged_change":
             staged = self._load_staged(safe_target_id)
             if staged.status != "staged":
                 raise ApprovalInvalidatedError(
                     f"Staged change '{safe_target_id}' has status '{staged.status}', cannot approve"
+                )
+            if not staged.commands:
+                raise ValidationError(
+                    f"Staged change '{safe_target_id}' has zero commands; empty approval blocked"
                 )
             if not hmac.compare_digest(expected_hash.strip(), staged.diff_hash):
                 raise ApprovalInvalidatedError(
@@ -506,11 +659,13 @@ class FieldOperationsService:
                 )
             live_staged = [self._load_staged(s.change_id) for s in plan.staged_changes]
             for live_item, snap_item in zip(live_staged, plan.staged_changes, strict=True):
-                if live_item.status != "staged" or not hmac.compare_digest(
-                    live_item.diff_hash, snap_item.diff_hash
+                if (
+                    live_item.status != "staged"
+                    or not live_item.commands
+                    or not hmac.compare_digest(live_item.diff_hash, snap_item.diff_hash)
                 ):
                     raise ApprovalInvalidatedError(
-                        f"Staged step '{live_item.change_id}' changed since batch plan staging"
+                        f"Staged step '{live_item.change_id}' invalid or changed since plan stage"
                     )
                 if not self._drivers.has_driver(live_item.vendor) or not live_item.syntax_valid:
                     raise ValidationError(
@@ -518,8 +673,11 @@ class FieldOperationsService:
                     )
             device_scope = [s.device_name for s in live_staged]
             content_hash = plan.plan_hash
-            commands_sha256 = _compute_commands_sha256_for_plan(live_staged)
+            commands_sha256 = _compute_commands_sha256_for_plan(plan, live_staged)
             highest_risk = plan.highest_risk
+
+        if not device_scope:
+            raise ValidationError("Approval must be bound to at least one concrete target device")
 
         if highest_risk in {"HIGH", "CRITICAL"} and not acknowledge_lockout_risk:
             raise ValidationError(
@@ -527,9 +685,46 @@ class FieldOperationsService:
                 "re-run with explicit acknowledge_lockout_risk (--ack-lockout)."
             )
 
+        if confirmation_proof is None:
+            _deny_issue(
+                "missing_confirmation_proof",
+                ApprovalRequiredError,
+                "issue_approval requires an interactive OperatorConfirmationProof; "
+                "non-interactive or boolean confirmation is denied.",
+            )
+        assert confirmation_proof is not None
+        if not confirmation_proof.tty_verified:
+            _deny_issue(
+                "non_interactive_tty",
+                ApprovalRequiredError,
+                "Operator confirmation requires an interactive TTY session.",
+            )
+        now = datetime.now(UTC)
+        if abs((now - confirmation_proof.confirmed_at).total_seconds()) > 300:
+            _deny_issue(
+                "stale_confirmation_proof",
+                ApprovalInvalidatedError,
+                "Interactive confirmation proof expired (>300s old); re-confirm.",
+            )
+        expected_phrase = format_approval_challenge_phrase(
+            content_hash, confirmation_proof.challenge_code
+        )
+        if not hmac.compare_digest(confirmation_proof.confirmation_phrase.strip(), expected_phrase):
+            _deny_issue(
+                "challenge_phrase_mismatch",
+                ApprovalInvalidatedError,
+                "Interactive confirmation phrase does not match challenge bound to content hash.",
+            )
+        pin_enforced = require_pin or self.has_operator_approval_pin()
+        if pin_enforced and not confirmation_proof.pin_verified:
+            _deny_issue(
+                "missing_operator_pin",
+                ApprovalRequiredError,
+                "Enrolled operator approval PIN verification is required before issuing approval.",
+            )
+
         raw_token = f"nea-apr-{secrets.token_urlsafe(24)}"
         self._redactor.register_secret(raw_token)
-        now = datetime.now(UTC)
         record = FieldApprovalRecord(
             approval_id=str(uuid.uuid4()),
             target_kind=target_kind,
@@ -541,6 +736,9 @@ class FieldOperationsService:
             lockout_acknowledged=(
                 acknowledge_lockout_risk or highest_risk not in {"HIGH", "CRITICAL"}
             ),
+            tty_verified=confirmation_proof.tty_verified,
+            pin_verified=confirmation_proof.pin_verified,
+            verification_strength=confirmation_proof.verification_strength,
             approver=human,
             os_user=getpass.getuser(),
             issued_at=now,
@@ -562,6 +760,7 @@ class FieldOperationsService:
                     "commands_sha256": commands_sha256,
                     "highest_risk": highest_risk,
                     "lockout_acknowledged": record.lockout_acknowledged,
+                    "verification_strength": record.verification_strength,
                     "expires_at": record.expires_at.isoformat(),
                     "os_user": record.os_user,
                 },
@@ -614,6 +813,16 @@ class FieldOperationsService:
                 f"Out-of-band approval '{safe_id}' not found",
             )
         record = FieldApprovalRecord.model_validate_json(path.read_text(encoding="utf-8"))
+        if self._approval_signing_key is not None:
+            expected_sig = _compute_approval_record_hmac(record, self._approval_signing_key)
+            if not record.record_hmac or not hmac.compare_digest(
+                record.record_hmac.lower(), expected_sig
+            ):
+                _deny(
+                    "approval_record_tampered",
+                    ApprovalInvalidatedError,
+                    f"Approval record '{safe_id}' failed integrity HMAC verification",
+                )
         if record.status != "active":
             _deny(
                 f"approval_already_{record.status}",
@@ -1349,7 +1558,11 @@ class FieldOperationsService:
 
         if not dry_run:
             live_staged = [self._load_staged(s.change_id) for s in plan.staged_changes]
-            live_cmd_sha = _compute_commands_sha256_for_plan(live_staged)
+            if any(s.status == "applied" for s in live_staged):
+                raise ApprovalInvalidatedError(
+                    f"Batch plan '{plan_id}' contains already-applied step(s); re-stage first"
+                )
+            live_cmd_sha = _compute_commands_sha256_for_plan(plan, live_staged)
             live_devices = [s.device_name for s in live_staged]
             use_token_gate = (
                 require_approval_token or approval_id is not None or approval_token is not None
@@ -1718,8 +1931,15 @@ class FieldOperationsService:
 
     def _save_approval(self, record: FieldApprovalRecord) -> None:
         self._approvals_dir.mkdir(parents=True, exist_ok=True)
+        to_write = record
+        if self._approval_signing_key is not None:
+            to_write = record.model_copy(
+                update={
+                    "record_hmac": _compute_approval_record_hmac(record, self._approval_signing_key)
+                }
+            )
         (self._approvals_dir / f"{record.approval_id}.json").write_text(
-            record.model_dump_json(indent=2),
+            to_write.model_dump_json(indent=2),
             encoding="utf-8",
         )
 

@@ -257,6 +257,26 @@ def test_offline_cli_check_devices_triage_backup_bootstrap_deploy_and_docs(
             transport_factory=factory,
             credential_backend=vault,
         )
+        == 1
+    )
+
+    def _echo_deploy_challenge(prompt: str) -> str:
+        import re
+
+        m = re.search(r"'(APPROVE [A-Za-z0-9]+ [A-F0-9]+)'", prompt)
+        assert m is not None
+        return m.group(1)
+
+    _ = capsys.readouterr()  # type: ignore[attr-defined]
+    assert (
+        cli_main(
+            ["--runtime-dir", str(rt), "deploy", "--plan", str(manifest), "--json"],
+            transport_factory=factory,
+            credential_backend=vault,
+            input_fn=_echo_deploy_challenge,
+            is_tty_fn=lambda: True,
+            env={},
+        )
         == 0
     )
     exec_out = json.loads(capsys.readouterr().out)  # type: ignore[attr-defined]
