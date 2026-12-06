@@ -126,3 +126,7 @@ def test_phase1_vertical_slice_survives_app_restart(tmp_runtime_settings: NEASet
 
         missing = client2.get("/api/v1/projects/prj_unknown")
         assert missing.status_code == 404
+
+        root_html = client2.get("/")
+        assert root_html.status_code == 200
+        assert "NEA - Network Engineer Agent" in root_html.text

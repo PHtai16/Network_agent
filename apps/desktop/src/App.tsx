@@ -1,0 +1,480 @@
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  AuditRecord,
+  HealthStatus,
+  neaApi,
+  ProjectSummary,
+  SkillSummary,
+  WorkflowDetail,
+  WorkflowEvent,
+} from "./api/client";
+
+type WorkspaceTab = "workflows" | "skills" | "audit";
+
+const NEXT_TRANSITIONS: Record<string, string[]> = {
+  PENDING: ["RUNNING", "CANCELLED"],
+  RUNNING: ["PAUSED", "WAITING_APPROVAL", "BLOCKED", "FAILED", "COMPLETED", "CANCELLED"],
+  PAUSED: ["RUNNING", "CANCELLED"],
+  WAITING_APPROVAL: ["RUNNING", "PAUSED", "CANCELLED"],
+  BLOCKED: ["RUNNING", "CANCELLED"],
+  FAILED: ["RUNNING", "CANCELLED"],
+  COMPLETED: [],
+  CANCELLED: [],
+};
+
+export function App() {
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [skills, setSkills] = useState<SkillSummary[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [workflows, setWorkflows] = useState<WorkflowDetail[]>([]);
+  const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | null>(null);
+  const [events, setEvents] = useState<WorkflowEvent[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditRecord[]>([]);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("workflows");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [exportPreview, setExportPreview] = useState<string | null>(null);
+
+  const [projectName, setProjectName] = useState("");
+  const [projectDesc, setProjectDesc] = useState("");
+  const [projectEnv, setProjectEnv] = useState<"lab" | "production">("lab");
+
+  const [workflowType, setWorkflowType] = useState("network-deployment");
+  const [workflowStage, setWorkflowStage] = useState("Project Import");
+
+  const loadBootstrap = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [h, projs, sk] = await Promise.all([
+        neaApi.getHealth(),
+        neaApi.listProjects(false),
+        neaApi.listSkills(),
+      ]);
+      setHealth(h);
+      setProjects(projs);
+      setSkills(sk);
+      setSelectedProjectId((prev) =>
+        prev && projs.some((p) => p.id === prev) ? prev : projs[0]?.id ?? null
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load NEA runtime");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadProjectData = useCallback(async (projectId: string) => {
+    setError(null);
+    try {
+      const [wfs, audits] = await Promise.all([
+        neaApi.listWorkflows(projectId),
+        neaApi.listAudit(projectId),
+      ]);
+      setWorkflows(wfs);
+      setAuditLogs(audits);
+      setSelectedWorkflowId((prev) =>
+        prev && wfs.some((w) => w.id === prev) ? prev : wfs[0]?.id ?? null
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load project state");
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBootstrap();
+  }, [loadBootstrap]);
+
+  useEffect(() => {
+    if (!selectedProjectId) {
+      setWorkflows([]);
+      setAuditLogs([]);
+      setSelectedWorkflowId(null);
+      setEvents([]);
+      return;
+    }
+    void loadProjectData(selectedProjectId);
+  }, [selectedProjectId, loadProjectData]);
+
+  useEffect(() => {
+    if (!selectedWorkflowId) {
+      setEvents([]);
+      return;
+    }
+    neaApi
+      .listWorkflowEvents(selectedWorkflowId)
+      .then(setEvents)
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "Failed to load workflow events");
+      });
+  }, [selectedWorkflowId]);
+
+  const handleCreateProject = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!projectName.trim()) return;
+    setError(null);
+    try {
+      const created = await neaApi.createProject({
+        name: projectName.trim(),
+        description: projectDesc.trim(),
+        environment: projectEnv,
+      });
+      setProjectName("");
+      setProjectDesc("");
+      await loadBootstrap();
+      setSelectedProjectId(created.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Create project failed");
+    }
+  };
+
+  const handleArchiveProject = async () => {
+    if (!selectedProjectId) return;
+    setError(null);
+    try {
+      await neaApi.archiveProject(selectedProjectId);
+      setExportPreview(null);
+      await loadBootstrap();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Archive project failed");
+    }
+  };
+
+  const handleExportProject = async () => {
+    if (!selectedProjectId) return;
+    setError(null);
+    try {
+      const bundle = await neaApi.exportProject(selectedProjectId);
+      setExportPreview(JSON.stringify(bundle, null, 2));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Export project failed");
+    }
+  };
+
+  const handleCreateWorkflow = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedProjectId) return;
+    setError(null);
+    try {
+      const wf = await neaApi.createWorkflow(selectedProjectId, {
+        workflow_type: workflowType,
+        current_stage: workflowStage.trim() || "initialized",
+        checkpoint: { initiated_from: "local-web-ui" },
+      });
+      await loadProjectData(selectedProjectId);
+      setSelectedWorkflowId(wf.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Create workflow failed");
+    }
+  };
+
+  const handleTransition = async (workflowId: string, targetStatus: string) => {
+    if (!selectedProjectId) return;
+    setError(null);
+    try {
+      await neaApi.transitionWorkflow(workflowId, {
+        target_status: targetStatus,
+        reason: `Transitioned to ${targetStatus} via NEA UI`,
+      });
+      await loadProjectData(selectedProjectId);
+      const updatedEvents = await neaApi.listWorkflowEvents(workflowId);
+      setEvents(updatedEvents);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Workflow transition failed");
+    }
+  };
+
+  const selectedProject = projects.find((p) => p.id === selectedProjectId) ?? null;
+  const selectedWorkflow = workflows.find((w) => w.id === selectedWorkflowId) ?? null;
+
+  return (
+    <div className="nea-shell">
+      <aside className="nea-sidebar">
+        <div className="nea-brand">
+          <span className="nea-brand-tag">NEA</span>
+          <div>
+            <h1>Network Engineer Agent</h1>
+            <p className="muted">Local-First Core Workspace</p>
+          </div>
+        </div>
+
+        <section className="health-card">
+          <div className="health-row">
+            <span>Backend API</span>
+            <strong className={health?.database_ready ? "status-ok" : "status-warn"}>
+              {health ? "ONLINE" : "CONNECTING"}
+            </strong>
+          </div>
+          {health && (
+            <div className="health-meta">
+              <span>Env: {health.environment}</span>
+              <span>Skills: {health.registered_skills}</span>
+              <span>Recovered: {health.recovered_workflows}</span>
+            </div>
+          )}
+        </section>
+
+        <section className="sidebar-section">
+          <h2>Network Projects ({projects.length})</h2>
+          {loading ? (
+            <p className="muted">Loading projects...</p>
+          ) : projects.length === 0 ? (
+            <p className="muted">No active projects yet. Create one below.</p>
+          ) : (
+            <ul className="project-list">
+              {projects.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    className={`project-item ${p.id === selectedProjectId ? "active" : ""}`}
+                    onClick={() => {
+                      setSelectedProjectId(p.id);
+                      setExportPreview(null);
+                    }}
+                  >
+                    <span className="project-name">{p.name}</span>
+                    <span className="env-pill">{p.environment}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <form className="create-project-form" onSubmit={handleCreateProject}>
+          <h3>New Project</h3>
+          <input
+            type="text"
+            placeholder="Project name (e.g. HQ Core)"
+            value={projectName}
+            onChange={(e) => setProjectName(e.target.value)}
+            required
+            minLength={2}
+          />
+          <input
+            type="text"
+            placeholder="Short description"
+            value={projectDesc}
+            onChange={(e) => setProjectDesc(e.target.value)}
+          />
+          <select
+            value={projectEnv}
+            onChange={(e) => setProjectEnv(e.target.value as "lab" | "production")}
+          >
+            <option value="lab">Lab Environment</option>
+            <option value="production">Production Environment</option>
+          </select>
+          <button type="submit" className="btn-primary">
+            Create Project
+          </button>
+        </form>
+      </aside>
+
+      <main className="nea-main">
+        {error && (
+          <div className="error-banner" role="alert">
+            <span>{error}</span>
+            <button type="button" onClick={() => setError(null)}>
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        <section className="metrics-grid">
+          <div className="metric-card">
+            <span className="metric-label">Active Projects</span>
+            <strong className="metric-value">{projects.length}</strong>
+          </div>
+          <div className="metric-card">
+            <span className="metric-label">Registered Core Skills</span>
+            <strong className="metric-value">{skills.length}</strong>
+          </div>
+          <div className="metric-card">
+            <span className="metric-label">Project Workflows</span>
+            <strong className="metric-value">{workflows.length}</strong>
+          </div>
+          <div className="metric-card">
+            <span className="metric-label">Recovered on Startup</span>
+            <strong className="metric-value">{health?.recovered_workflows ?? 0}</strong>
+          </div>
+        </section>
+
+        {!selectedProject ? (
+          <section className="empty-workspace">
+            <h2>Select or Create a Network Project</h2>
+            <p className="muted">
+              Each project keeps isolated inventory, topology, workflows, and immutable audit logs.
+            </p>
+          </section>
+        ) : (
+          <section className="workspace-panel">
+            <header className="workspace-header">
+              <div>
+                <h2>{selectedProject.name}</h2>
+                <p className="muted">
+                  {selectedProject.description || "No description"} · {selectedProject.id}
+                </p>
+              </div>
+              <div className="header-actions">
+                <button type="button" className="btn-secondary" onClick={handleExportProject}>
+                  Export JSON
+                </button>
+                <button type="button" className="btn-danger" onClick={handleArchiveProject}>
+                  Archive
+                </button>
+              </div>
+            </header>
+
+            {exportPreview && (
+              <pre className="export-preview">{exportPreview}</pre>
+            )}
+
+            <nav className="tab-bar">
+              <button
+                type="button"
+                className={activeTab === "workflows" ? "active" : ""}
+                onClick={() => setActiveTab("workflows")}
+              >
+                Workflows ({workflows.length})
+              </button>
+              <button
+                type="button"
+                className={activeTab === "skills" ? "active" : ""}
+                onClick={() => setActiveTab("skills")}
+              >
+                Skills Registry ({skills.length})
+              </button>
+              <button
+                type="button"
+                className={activeTab === "audit" ? "active" : ""}
+                onClick={() => setActiveTab("audit")}
+              >
+                Audit Log ({auditLogs.length})
+              </button>
+            </nav>
+
+            {activeTab === "workflows" && (
+              <div className="workflows-layout">
+                <div className="workflows-column">
+                  <form className="inline-form" onSubmit={handleCreateWorkflow}>
+                    <select
+                      value={workflowType}
+                      onChange={(e) => setWorkflowType(e.target.value)}
+                    >
+                      <option value="network-deployment">network-deployment</option>
+                      <option value="incident-investigation">incident-investigation</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={workflowStage}
+                      onChange={(e) => setWorkflowStage(e.target.value)}
+                      placeholder="Initial stage"
+                    />
+                    <button type="submit" className="btn-primary">
+                      Start Workflow
+                    </button>
+                  </form>
+
+                  {workflows.length === 0 ? (
+                    <p className="muted">No workflows created for this project yet.</p>
+                  ) : (
+                    <ul className="workflow-list">
+                      {workflows.map((wf) => (
+                        <li
+                          key={wf.id}
+                          className={`workflow-card ${wf.id === selectedWorkflowId ? "selected" : ""}`}
+                          onClick={() => setSelectedWorkflowId(wf.id)}
+                        >
+                          <div className="workflow-top">
+                            <strong>{wf.workflow_type}</strong>
+                            <span className="state-badge">{wf.status}</span>
+                          </div>
+                          <p className="muted">
+                            Stage: {wf.current_stage} · {wf.id}
+                          </p>
+                          <div className="transition-row">
+                            {(NEXT_TRANSITIONS[wf.status] ?? []).map((nextStatus) => (
+                              <button
+                                key={nextStatus}
+                                type="button"
+                                className="btn-chip"
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  void handleTransition(wf.id, nextStatus);
+                                }}
+                              >
+                                {"-> "}
+                                {nextStatus}
+                              </button>
+                            ))}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="events-column">
+                  <h3>Workflow Checkpoint & Events</h3>
+                  {!selectedWorkflow ? (
+                    <p className="muted">Select a workflow to inspect checkpoint and events.</p>
+                  ) : (
+                    <>
+                      <pre className="checkpoint-box">
+                        {JSON.stringify(selectedWorkflow.checkpoint, null, 2)}
+                      </pre>
+                      <ul className="event-list">
+                        {events.map((ev) => (
+                          <li key={ev.id} className="event-item">
+                            <span className="event-type">{ev.event_type}</span>
+                            <span className="muted">
+                              {new Date(ev.created_at).toLocaleString()}
+                            </span>
+                            <code>{JSON.stringify(ev.payload)}</code>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === "skills" && (
+              <div className="skills-grid">
+                {skills.map((skill) => (
+                  <article key={skill.id} className="skill-card">
+                    <div className="workflow-top">
+                      <strong>{skill.display_name}</strong>
+                      <span className="state-badge">{skill.version}</span>
+                    </div>
+                    <p className="muted">
+                      ID: {skill.id} · Mode: {skill.default_mode} · Max Tier: {skill.max_approval_tier}
+                    </p>
+                    <p className="muted">Wave 1 Vendors: {skill.wave_1_vendors.join(", ")}</p>
+                  </article>
+                ))}
+              </div>
+            )}
+
+            {activeTab === "audit" && (
+              <ul className="audit-list">
+                {auditLogs.map((entry) => (
+                  <li key={entry.id} className="audit-item">
+                    <strong>{entry.action}</strong>
+                    <span>{entry.outcome}</span>
+                    <span className="muted">
+                      {entry.actor} · {new Date(entry.created_at).toLocaleString()}
+                    </span>
+                    <code>{JSON.stringify(entry.details)}</code>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
