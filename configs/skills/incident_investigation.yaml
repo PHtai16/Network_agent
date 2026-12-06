@@ -1,0 +1,82 @@
+skill:
+  id: incident-investigation
+  version: 1.0.0
+  name: Incident Investigation
+  display_name: Điều tra và chẩn đoán sự cố mạng
+  category: network-troubleshooting
+  trigger_conditions:
+    intents:
+      - diagnose_unknown_network_incident
+      - identify_root_cause
+      - propose_remediation
+  required_inputs:
+    - project_id
+    - incident_description
+  optional_inputs:
+    - affected_devices
+    - affected_network_segments
+    - incident_time
+    - severity
+    - known_constraints
+  preconditions:
+    - project_exists
+    - scope_defined_or_seed_device_provided
+  capabilities:
+    - console_discovery
+    - ssh_discovery
+    - multi_hop_topology_discovery
+    - evidence_collection
+    - adaptive_hypothesis_analysis
+    - root_cause_analysis
+    - remediation_planning
+    - post_remediation_validation
+  allowed_tools:
+    - discovery_service
+    - investigation_service
+    - topology_service
+    - configuration_service.generate_diff
+    - approval_service.request
+    - deployment_service.execute_approved
+    - validation_service
+  permission_level:
+    default_mode: read_only
+    allow_configuration_changes: false
+    require_approval_for_changes: true
+    max_approval_tier: L3
+  workflow_definition: wf_incident_investigation_v1
+  approval_gates:
+    - gate_id: remediation_approval
+      required_when: remediation_has_config_changes
+      level: L2_OR_L3
+  expected_outputs:
+    - status_report
+    - discovered_topology
+    - related_device_list
+    - verified_anomalies
+    - unverified_hypotheses
+    - root_cause_analysis
+    - evidence_bundle
+    - remediation_plan
+    - configuration_diff
+    - post_remediation_validation_report
+  failure_handling:
+    on_missing_credentials: pause_and_request_user_input
+    on_scope_exceeded: stop_branch_and_log
+    max_investigation_steps: 25
+  acceptance_tests:
+    - test_cdp_lldp_discovery
+    - test_adaptive_branching_by_evidence
+    - test_hypothesis_vs_verified_separation
+    - test_no_unapproved_config_write
+    - test_post_remediation_verification
+  supported_device_matrix:
+    wave_1:
+      - cisco
+      - mikrotik
+      - fortinet
+    wave_2:
+      - tplink
+      - juniper
+      - huawei
+      - ruijie
+      - aruba

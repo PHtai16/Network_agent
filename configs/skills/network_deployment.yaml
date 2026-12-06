@@ -1,0 +1,95 @@
+skill:
+  id: network-deployment
+  version: 1.0.0
+  name: Network Deployment
+  display_name: Thiết kế, đối soát và triển khai hệ thống mạng
+  category: network-deployment
+  trigger_conditions:
+    intents:
+      - deploy_new_network
+      - reconfigure_building_network
+      - deploy_camera_nvr_network
+  required_inputs:
+    - project_id
+    - requirements_bundle
+  optional_inputs:
+    - device_inventory_file
+    - existing_topology_file
+    - service_profiles
+    - maintenance_window
+  preconditions:
+    - project_exists
+    - critical_requirements_confirmed
+  capabilities:
+    - requirement_import
+    - network_planning
+    - multivendor_config_generation
+    - site_discovery
+    - expected_vs_discovered_reconciliation
+    - dependency_deployment
+    - post_deployment_validation
+    - documentation_export
+  allowed_tools:
+    - requirement_service
+    - planning_service
+    - topology_service
+    - discovery_service
+    - reconciliation_service
+    - configuration_service
+    - approval_service
+    - deployment_service
+    - validation_service
+    - recovery_service
+    - documentation_service
+  permission_level:
+    default_mode: plan_and_prepare
+    allow_configuration_changes: true
+    require_approval_for_changes: true
+    max_approval_tier: L3
+  workflow_definition: wf_network_deployment_v1
+  approval_gates:
+    - gate_id: design_blueprint_approval
+      stage: Network Design
+      level: L1
+    - gate_id: reconciliation_signoff
+      stage: Reconciliation
+      level: L1
+    - gate_id: device_deployment_approval
+      stage: Human Approval
+      level: L2_OR_L3
+  expected_outputs:
+    - network_blueprint
+    - physical_topology
+    - logical_topology
+    - device_inventory
+    - ip_plan
+    - vlan_plan
+    - device_configurations
+    - deployment_plan
+    - configuration_diffs
+    - deployment_history
+    - validation_report
+    - port_mapping_xlsx
+    - deployment_report_docx
+  failure_handling:
+    on_reconciliation_drift: pause_and_require_blueprint_update
+    on_device_failure: block_downstream_dependencies_and_evaluate_recovery
+    preserve_checkpoint_on_restart: true
+  acceptance_tests:
+    - test_project_import_and_missing_detection
+    - test_expected_vs_discovered_reconciliation
+    - test_dependency_ordered_deployment
+    - test_approval_invalidation_on_diff_change
+    - test_workflow_resume_after_restart
+    - test_handover_documentation_redaction
+  supported_device_matrix:
+    wave_1:
+      - cisco
+      - mikrotik
+      - fortinet
+    wave_2:
+      - tplink
+      - juniper
+      - huawei
+      - ruijie
+      - aruba
