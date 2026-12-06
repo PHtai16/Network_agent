@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
+import re
 import shutil
 import subprocess
 import time
@@ -35,6 +36,53 @@ _KNOWN_TERMINAL_PROCESSES: dict[str, str] = {
     "kitty.exe": "KiTTY",
     "xshell.exe": "Xshell",
 }
+
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07")
+_PAGER_PROMPT_RE = re.compile(
+    r"(?:--+\s*more\s*--+|<---\s*more\s*--->|press any key to continue[^\r\n]*)\s*$",
+    re.IGNORECASE,
+)
+_PROMPT_LINE_RE = re.compile(
+    r"(?:<[^>\r\n]{1,64}>|\[~?[^\]\r\n]{1,64}\]|\][ ]?>|"
+    r"[A-Za-z0-9_.-]+(?:\([a-z0-9_-]+\))?[>#$])\s*$"
+)
+
+PAGING_DISABLE_COMMANDS: dict[str, tuple[str, ...]] = {
+    "cisco": ("terminal length 0", "terminal width 511"),
+    "nxos": ("terminal length 0", "terminal width 511"),
+    "aruba": ("no page", "terminal length 0"),
+    "ruijie": ("terminal length 0",),
+    "tp-link": ("terminal length 0",),
+    "huawei": ("screen-length 0 temporary",),
+    "juniper": ("set cli screen-length 0",),
+}
+
+
+def strip_ansi_sequences(text: str) -> str:
+    """Remove ANSI/VT100 terminal control escape sequences from CLI output."""
+    return _ANSI_ESCAPE_RE.sub("", text).replace("\r\n", "\n")
+
+
+def detect_vendor_from_text(text: str) -> str:
+    """Infer vendor identifier cleanly from login banner, prompt, or version output."""
+    lower = text.lower()
+    if "routeros" in lower or "mikrotik" in lower or ("] >" in lower and "[admin@" in lower):
+        return "mikrotik"
+    if "fortigate" in lower or "fortios" in lower or "fortinet" in lower:
+        return "fortinet"
+    if "junos" in lower or "juniper" in lower or "{master" in lower:
+        return "juniper"
+    if "versatile routing platform" in lower or "huawei" in lower or "<huawei>" in lower:
+        return "huawei"
+    if "aos-cx" in lower or "aruba" in lower or "procurve" in lower:
+        return "aruba"
+    if "ruijie" in lower or "rgos" in lower:
+        return "ruijie"
+    if "jetstream" in lower or "tp-link" in lower or "omada" in lower:
+        return "tp-link"
+    if "cisco" in lower or "ios-xe" in lower or "nx-os" in lower or "catalyst" in lower:
+        return "cisco"
+    return "unknown"
 
 
 class SerialPortInfo(BaseModel):
@@ -242,6 +290,7 @@ class SerialTransport:
         self._backend: SerialConnectionBackend = backend or PySerialBackend()
         self._prompt_suffixes = prompt_suffixes
         self._sleep = sleep_fn
+        self.detected_vendor: str = config.device_type_hint or "unknown"
 
     @property
     def transport_type(self) -> TransportType:
@@ -301,6 +350,10 @@ class SerialTransport:
                         raise AuthenticationError(
                             f"Enable password rejected on {self.config.serial_port}"
                         )
+            else:
+                # Wake console cleanly when no login prompt was sent explicitly
+                if self.detected_vendor == "unknown" and self.config.device_type_hint:
+                    self.detected_vendor = self.config.device_type_hint.lower()
             self.state = ConnectionState.CONNECTED
         except Exception:
             self.state = ConnectionState.ERROR
@@ -341,16 +394,33 @@ class SerialTransport:
         started = time.perf_counter()
         self._backend.write(f"{command.rstrip()}\r\n".encode())
         raw_output = self._read_until_prompt_or_auth(timeout)
+        cleaned_output = strip_ansi_sequences(raw_output)
+        if self.detected_vendor == "unknown":
+            inferred = detect_vendor_from_text(cleaned_output)
+            if inferred != "unknown":
+                self.detected_vendor = inferred
         elapsed_ms = max((time.perf_counter() - started) * 1000.0, 0.0)
         return CommandResult(
             command=command,
-            output=raw_output,
+            output=cleaned_output,
             success=True,
             exit_code=0,
             duration_ms=round(elapsed_ms, 2),
             transport_type=TransportType.SERIAL,
             metadata={"serial_port": self.config.serial_port, "baud_rate": self.config.baud_rate},
         )
+
+    def disable_paging(self, vendor: str | None = None) -> list[CommandResult]:
+        """Issue non-persistent paging disable commands for the detected console OS."""
+        target_vendor = (vendor or self.detected_vendor or "cisco").strip().lower()
+        cmds = PAGING_DISABLE_COMMANDS.get(target_vendor, ())
+        results: list[CommandResult] = []
+        for cmd in cmds:
+            try:
+                results.append(self.send_command(cmd, timeout_seconds=3.0))
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Optional paging command '%s' skipped: %s", cmd, exc)
+        return results
 
     def send_config_commands(
         self,
@@ -364,18 +434,33 @@ class SerialTransport:
         return [self.send_command(cmd, timeout_seconds=timeout_seconds) for cmd in commands]
 
     def _read_until_prompt_or_auth(self, timeout_seconds: float) -> str:
-        """Accumulate decoded serial bytes until a CLI/auth prompt or timeout."""
+        """Accumulate decoded serial bytes until a CLI/auth prompt, handling --More-- paging."""
         deadline = time.monotonic() + timeout_seconds
         chunks: list[str] = []
+        pages_advanced = 0
         while True:
             raw = self._backend.read_available()
             if raw:
                 chunks.append(raw.decode("utf-8", errors="replace"))
                 combined = "".join(chunks)
-                trimmed = combined.rstrip()
+                inferred = detect_vendor_from_text(combined)
+                if self.detected_vendor == "unknown" and inferred != "unknown":
+                    self.detected_vendor = inferred
+
+                pager_match = _PAGER_PROMPT_RE.search(strip_ansi_sequences(combined))
+                if pager_match and pages_advanced < 40:
+                    pages_advanced += 1
+                    cleaned_buf = _PAGER_PROMPT_RE.sub("", strip_ansi_sequences(combined))
+                    chunks = [cleaned_buf]
+                    self._backend.write(b" ")
+                    deadline = time.monotonic() + timeout_seconds
+                    continue
+
+                trimmed = strip_ansi_sequences(combined).rstrip()
                 lower_trimmed = trimmed.lower()
                 if (
                     trimmed.endswith(self._prompt_suffixes)
+                    or bool(_PROMPT_LINE_RE.search(trimmed))
                     or lower_trimmed.endswith("username:")
                     or lower_trimmed.endswith("login:")
                     or lower_trimmed.endswith("password:")

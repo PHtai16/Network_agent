@@ -33,6 +33,7 @@ from transports.base import (
     DeviceTransport,
     TransportType,
 )
+from transports.guards import ReadOnlyCommandGuard
 from transports.netconf.connector import NetconfTransport
 from transports.restconf.connector import RestconfTransport
 from transports.serial.connector import SerialTransport
@@ -155,6 +156,7 @@ class ConnectionSessionManager:
         self._session_factory = session_factory
         self._audit_service = audit_service
         self._transport_factory = transport_factory or _default_transport_factory
+        self._guard = ReadOnlyCommandGuard()
         self._lock = threading.RLock()
         self._sessions: dict[str, _SessionRecord] = {}
         self._target_locks: dict[str, str] = {}
@@ -271,6 +273,24 @@ class ConnectionSessionManager:
         record.info.last_activity_at = datetime.now(UTC)
         record.info.state = record.transport.state
         return result
+
+    def execute_read_only(
+        self,
+        session_id: str,
+        command: str,
+        *,
+        vendor: str = "auto",
+        timeout_seconds: float | None = None,
+        reconnect_if_dropped: bool = True,
+    ) -> CommandResult:
+        """Verify command passes ReadOnlyCommandGuard before executing in a session."""
+        self._guard.assert_read_only(command, vendor=vendor)
+        return self.execute(
+            session_id,
+            command,
+            timeout_seconds=timeout_seconds,
+            reconnect_if_dropped=reconnect_if_dropped,
+        )
 
     def execute_config(
         self,

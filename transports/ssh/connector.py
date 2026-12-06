@@ -16,6 +16,39 @@ from transports.base import (
     run_with_retry,
 )
 
+NETMIKO_DEVICE_TYPES: dict[str, str] = {
+    "cisco": "cisco_ios",
+    "ios": "cisco_ios",
+    "ios-xe": "cisco_xe",
+    "nxos": "cisco_nxos",
+    "nx-os": "cisco_nxos",
+    "mikrotik": "mikrotik_routeros",
+    "routeros": "mikrotik_routeros",
+    "fortinet": "fortinet",
+    "fortios": "fortinet",
+    "juniper": "juniper_junos",
+    "junos": "juniper_junos",
+    "huawei": "huawei",
+    "vrp": "huawei",
+    "aruba": "aruba_aoscx",
+    "aos-cx": "aruba_aoscx",
+    "aruba-s": "aruba_os",
+    "ruijie": "ruijie_os",
+    "rgos": "ruijie_os",
+    "tp-link": "tplink_jetstream",
+    "tplink": "tplink_jetstream",
+}
+
+
+def resolve_netmiko_device_type(vendor_or_hint: str | None) -> str:
+    """Resolve NEA vendor/OS hint to an explicit Netmiko device_type string."""
+    cleaned = (vendor_or_hint or "").strip().lower()
+    if not cleaned or cleaned in {"auto", "unknown"}:
+        return "autodetect"
+    if cleaned in NETMIKO_DEVICE_TYPES:
+        return NETMIKO_DEVICE_TYPES[cleaned]
+    return cleaned
+
 
 class SshBackend(Protocol):
     """Protocol for pluggable SSH client backends (Netmiko, Paramiko, or mock)."""
@@ -75,13 +108,15 @@ class NetmikoSshBackend:
         timeout_exc_cls = getattr(netmiko, "NetmikoTimeoutException", Exception)
         try:
             self._conn = netmiko.ConnectHandler(
-                device_type=device_type,
+                device_type=resolve_netmiko_device_type(device_type),
                 host=host,
                 port=port,
                 username=username,
                 password=secret or "",
                 secret=enable_secret or "",
                 conn_timeout=int(max(timeout_seconds, 1)),
+                auth_timeout=int(max(timeout_seconds, 1)),
+                banner_timeout=int(max(timeout_seconds, 5)),
             )
             if enable_secret and hasattr(self._conn, "enable"):
                 self._conn.enable()
@@ -119,6 +154,18 @@ class NetmikoSshBackend:
         if not self.is_connected():
             raise ConnectionError("SSH backend is not connected")
         return str(self._conn.send_config_set(commands, read_timeout=timeout_seconds))
+
+    def write_raw(self, data: str) -> None:
+        """Write raw characters directly to an active Netmiko interactive channel."""
+        if not self.is_connected():
+            raise ConnectionError("SSH backend is not connected")
+        self._conn.write_channel(data)
+
+    def read_channel_nonblocking(self) -> str:
+        """Read currently buffered channel output without blocking indefinitely."""
+        if not self.is_connected():
+            raise ConnectionError("SSH backend is not connected")
+        return str(self._conn.read_channel())
 
 
 class SshTransport:
@@ -159,7 +206,7 @@ class SshTransport:
         host = self.config.host or ""
         port = self.config.port or 22
         username = self.config.username or ""
-        device_type = self.config.device_type_hint or "autodetect"
+        device_type = resolve_netmiko_device_type(self.config.device_type_hint)
 
         def _do_connect() -> None:
             self._backend.connect(
