@@ -99,6 +99,10 @@ def test_antigravity_plugin_bundle_matches_plugin_specification() -> None:
     assert Path("scripts/install_antigravity_plugin.ps1").is_file()
     installer_text = Path("scripts/install_antigravity_plugin.ps1").read_text(encoding="utf-8")
     assert "UTF8Encoding($false)" in installer_text
+    assert 'Where-Object { $_.Name -ne ".runtime" }' in installer_text
+    assert "NEA_DATABASE_URL" in installer_text
+    mcp_cfg = json.loads(Path("plugin/nea-network/mcp_config.json").read_text(encoding="utf-8"))
+    assert "NEA_DATABASE_URL" in mcp_cfg["mcpServers"]["nea-network"]["env"]
     assert Path("docs/LAB_VERIFICATION_GUIDE.md").is_file()
 
 

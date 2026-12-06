@@ -5,6 +5,7 @@
       "args": ["-m", "apps.mcp_server.server"],
       "env": {
         "NEA_RUNTIME_DIR": "C:\\DoCho\\Agent_Network\\.runtime",
+        "NEA_DATABASE_URL": "sqlite:///C:/DoCho/Agent_Network/.runtime/nea.db",
         "PYTHONUNBUFFERED": "1"
       }
     }

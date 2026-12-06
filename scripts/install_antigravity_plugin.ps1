@@ -9,15 +9,16 @@ if (-not (Test-Path $SourceDir)) {
     throw "Plugin source folder not found: $SourceDir"
 }
 
-if (Test-Path $TargetDir) {
-    Remove-Item -Recurse -Force $TargetDir
-}
 New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
+# Preserve .runtime because an active MCP host process may lock .runtime\nea.db
+Get-ChildItem -Path $TargetDir -Force | Where-Object { $_.Name -ne ".runtime" } | Remove-Item -Recurse -Force
 Copy-Item -Path (Join-Path $SourceDir "*") -Destination $TargetDir -Recurse -Force
 
 # Update MCP paths to point cleanly to the current local repository checkout
 $PythonExe = (Join-Path $RepoRoot ".venv\Scripts\python.exe")
 $RuntimeDir = (Join-Path $RepoRoot ".runtime")
+$DbPath = ((Join-Path $RuntimeDir "nea.db") -replace "\\", "/")
+$DatabaseUrl = "sqlite:///$DbPath"
 $McpConfigPath = Join-Path $TargetDir "mcp_config.json"
 $McpObj = @{
     mcpServers = @{
@@ -26,6 +27,7 @@ $McpObj = @{
             args = @("-m", "apps.mcp_server.server")
             env = @{
                 NEA_RUNTIME_DIR = $RuntimeDir
+                NEA_DATABASE_URL = $DatabaseUrl
                 PYTHONUNBUFFERED = "1"
             }
         }
