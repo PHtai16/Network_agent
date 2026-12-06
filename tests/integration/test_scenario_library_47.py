@@ -23,7 +23,7 @@ from ai.training import (
 from apps.api.cli import main as cli_main
 from configs.settings import NEASettings
 from core.application_services.container import AppContainer
-from core.exceptions import ValidationError
+from core.exceptions import AuthorizationError, NotFoundError, ValidationError
 from security.credentials.vault import InMemoryCredentialBackend
 
 _FORBIDDEN_SAMPLE_SECRET_RE = re.compile(
@@ -263,21 +263,86 @@ def test_workflow_memory_4_states_llm_block_reuse_and_draft_skill(
         assert rerun_report.passed is True
         assert rerun_report.reused_workflow_id == verified.knowledge_item_id
 
-        # 4. FIELD_VALIDATED requires VERIFIED + human reviewer + hardware/lab evidence ref
+        # 4. FIELD_VALIDATED requires VERIFIED + human reviewer + tamper-evident artifact
+        with pytest.raises(NotFoundError):
+            wf_memory.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="tai.nguyen",
+                evidence_path=tmp_runtime_settings.runtime_dir / "field_evidence" / "missing.json",
+                evidence_summary="Missing artifact must fail",
+            )
+
+        outside_ev = tmp_path / "outside_ev.json"
+        outside_ev.write_text("{}", encoding="utf-8")
+        with pytest.raises(AuthorizationError):
+            wf_memory.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="tai.nguyen",
+                evidence_path=outside_ev,
+                evidence_summary="Path outside runtime root must fail",
+            )
+
+        ev_dir = tmp_runtime_settings.runtime_dir / "field_evidence"
+        bad_hash_path = wf_memory.write_evidence_artifact(
+            target_dir=ev_dir,
+            run_id="gns3-tamper-01",
+            verification_level="SIMULATOR_VERIFIED",
+            topology="C9300-Lab",
+            vendor="cisco",
+            device_model="Catalyst 9300",
+            os_version="IOS-XE 17.9.4",
+            executor_identity="tai.nguyen",
+            log_excerpt="show vlan id 20 -> VLAN 20 active on Gi1/0/5",
+            passed=True,
+        )
+        tampered = json.loads(bad_hash_path.read_text(encoding="utf-8"))
+        tampered["log_excerpt"] = "tampered log line after hashing"
+        bad_hash_path.write_text(json.dumps(tampered), encoding="utf-8")
         with pytest.raises(ValidationError):
             wf_memory.mark_field_validated(
                 knowledge_item_id=verified.knowledge_item_id,
                 reviewer="tai.nguyen",
-                device_evidence_ref="",
-                evidence_summary="Missing device evidence ref",
-                verification_level="SIMULATOR_VERIFIED",
+                evidence_path=bad_hash_path,
+                evidence_summary="Tampered SHA-256 must fail",
             )
+
+        failed_run_path = wf_memory.write_evidence_artifact(
+            target_dir=ev_dir,
+            run_id="gns3-fail-02",
+            verification_level="SIMULATOR_VERIFIED",
+            topology="C9300-Lab",
+            vendor="cisco",
+            device_model="Catalyst 9300",
+            os_version="IOS-XE 17.9.4",
+            executor_identity="tai.nguyen",
+            log_excerpt="show vlan id 20 -> suspended failure observed",
+            passed=False,
+        )
+        with pytest.raises(ValidationError):
+            wf_memory.mark_field_validated(
+                knowledge_item_id=verified.knowledge_item_id,
+                reviewer="tai.nguyen",
+                evidence_path=failed_run_path,
+                evidence_summary="Failed run must fail",
+            )
+
+        valid_ev_path = wf_memory.write_evidence_artifact(
+            target_dir=ev_dir,
+            run_id="gns3-lab-run-042",
+            verification_level="SIMULATOR_VERIFIED",
+            topology="[PC]---[C9300-GNS3]",
+            vendor="cisco",
+            device_model="Catalyst 9300",
+            os_version="IOS-XE 17.9.4",
+            executor_identity="tai.nguyen",
+            log_excerpt="SW-CORE# show vlan id 20 -> 20 CAMERA active Gi1/0/5, Gi1/0/6",
+            passed=True,
+        )
         field_wf = wf_memory.mark_field_validated(
             knowledge_item_id=verified.knowledge_item_id,
             reviewer="tai.nguyen",
-            device_evidence_ref="gns3-lab-run-042",
+            evidence_path=valid_ev_path,
             evidence_summary="Verified on GNS3 Catalyst lab",
-            verification_level="SIMULATOR_VERIFIED",
         )
         assert field_wf.workflow_state == WorkflowLifecycleState.FIELD_VALIDATED
         assert field_wf.verification_level == "SIMULATOR_VERIFIED"

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
@@ -251,6 +253,28 @@ class LearningGap(BaseModel):
     gap_kind: str
     detail: str
     scenario_id: str
+
+
+def compute_evidence_sha256(log_excerpt: str) -> str:
+    """Compute SHA-256 hex digest over sanitized lab or device verification logs."""
+    return hashlib.sha256(log_excerpt.encode("utf-8")).hexdigest()
+
+
+class FieldValidationEvidenceRecord(BaseModel):
+    """Tamper-evident artifact required before advancing a workflow to FIELD_VALIDATED."""
+
+    schema_version: Literal[1] = 1
+    run_id: str = Field(min_length=3, max_length=80, pattern=r"^[a-zA-Z0-9._-]+$")
+    verification_level: Literal["SIMULATOR_VERIFIED", "PHYSICAL_DEVICE_VERIFIED"]
+    recorded_at: datetime
+    topology: str = Field(min_length=3, max_length=300)
+    vendor: str = Field(min_length=2, max_length=32)
+    device_model: str = Field(min_length=2, max_length=120)
+    os_version: str = Field(min_length=1, max_length=120)
+    executor_identity: str = Field(min_length=2, max_length=120)
+    log_excerpt: str = Field(min_length=10, max_length=100_000)
+    passed: bool
+    log_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
 class ScoreBucket(BaseModel):

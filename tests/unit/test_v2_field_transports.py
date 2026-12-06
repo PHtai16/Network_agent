@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError as PydanticValidationError
@@ -11,7 +12,12 @@ from pydantic import ValidationError as PydanticValidationError
 from core.exceptions import AuthorizationError, ValidationError
 from network.inventory.field_inventory import FieldDeviceInventory, FieldDeviceRecord
 from security.redaction.redactor import REDACTED_TOKEN, SecretRedactor
-from transports.base import ConnectionConfig, TransportType
+from transports.base import (
+    ConnectionConfig,
+    TransportType,
+    default_baud_rate_for_vendor,
+    default_ssh_port_for_vendor,
+)
 from transports.guards import ReadOnlyCommandGuard
 from transports.jump import SshJumpExecutor, SshJumpRequest
 from transports.serial.connector import (
@@ -20,7 +26,7 @@ from transports.serial.connector import (
     strip_ansi_sequences,
 )
 from transports.session_manager.manager import ConnectionSessionManager
-from transports.ssh.connector import resolve_netmiko_device_type
+from transports.ssh.connector import NetmikoSshBackend, resolve_netmiko_device_type
 
 
 class _PagedSerialBackend:
@@ -275,3 +281,123 @@ def test_field_device_inventory_crud_and_secret_rejection(tmp_path: Path) -> Non
     assert REDACTED_TOKEN  # referenced cleanly
     assert inventory.remove_device("core-sw1") is True
     assert inventory.list_devices() == []
+
+
+def test_readonly_help_probe_vendor_baud_port_and_legacy_ssh(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    guard = ReadOnlyCommandGuard()
+    for vendor, safe_help in (
+        ("cisco", "?"),
+        ("cisco", "show ?"),
+        ("cisco", "show ip interface ?"),
+        ("h3c", "display link-aggregation ?"),
+        ("huawei", "display ?"),
+        ("fortinet", "diagnose sys ?"),
+        ("peplink", "get ?"),
+        ("peplink", "support ?"),
+        ("mikrotik", "/interface/bridge ?"),
+    ):
+        assert guard.evaluate(safe_help, vendor=vendor).allowed is True
+
+    for vendor, unsafe_help in (
+        ("cisco", "reload ?"),
+        ("cisco", "write erase ?"),
+        ("cisco", "configure terminal ?"),
+        ("cisco", "show version; reload ?"),
+        ("h3c", "undo interface ?"),
+        ("peplink", "system reboot ?"),
+        ("peplink", "system clionly ?"),
+        ("peplink", "support cellular-mdreset ?"),
+        ("mikrotik", "/system/reboot ?"),
+        ("mikrotik", "/interface/bridge/set ?"),
+    ):
+        assert guard.evaluate(unsafe_help, vendor=vendor).allowed is False
+
+    # Default baud rate & SSH port mapping
+    assert default_baud_rate_for_vendor("mikrotik") == 115200
+    assert default_baud_rate_for_vendor("mikrotik", os_family="CHR") == 9600
+    assert default_baud_rate_for_vendor("aruba") == 115200
+    assert default_baud_rate_for_vendor("aruba-s") == 9600
+    assert default_baud_rate_for_vendor("tp-link") == 38400
+    assert default_baud_rate_for_vendor("cisco") == 9600
+    assert default_ssh_port_for_vendor("peplink") == 8822
+    assert default_ssh_port_for_vendor("cisco") == 22
+
+    mt_rec = FieldDeviceRecord(name="mt-edge", host="10.0.0.2", vendor="mikrotik")
+    assert mt_rec.baudrate == 115200
+    assert mt_rec.port == 22
+    custom_rec = FieldDeviceRecord(
+        name="mt-custom", host="10.0.0.3", vendor="mikrotik", baudrate=57600
+    )
+    assert custom_rec.baudrate == 57600
+    pep_rec = FieldDeviceRecord(
+        name="pep-br1", host="10.0.0.4", vendor="peplink", allow_legacy_ssh=True
+    )
+    assert pep_rec.port == 8822
+    assert pep_rec.allow_legacy_ssh is True
+
+    # Expanded Netmiko device_type mappings
+    assert resolve_netmiko_device_type("h3c") == "hp_comware"
+    assert resolve_netmiko_device_type("comware-v7") == "hp_comware"
+    assert resolve_netmiko_device_type("cisco-asa") == "cisco_asa"
+    assert resolve_netmiko_device_type("cisco-s300") == "cisco_s300"
+    assert resolve_netmiko_device_type("hp-procurve") == "hp_procurve"
+    assert resolve_netmiko_device_type("peplink") == "generic"
+
+    # Opt-in legacy SSH passes disabled_algorithms only when allow_legacy_ssh=True
+    captured_calls: list[dict[str, object]] = []
+
+    class _FakeNetmikoModule:
+        NetmikoAuthenticationException = RuntimeError
+        NetmikoTimeoutException = TimeoutError
+
+        @staticmethod
+        def ConnectHandler(**kwargs: object) -> object:
+            captured_calls.append(kwargs)
+            return object()
+
+    import importlib
+
+    monkeypatch.setattr(importlib, "import_module", lambda name: _FakeNetmikoModule)
+    backend = NetmikoSshBackend()
+    probe_secret = f"probe-{tmp_path.name}"
+    backend.connect(
+        host="10.0.0.10",
+        port=22,
+        username="netops",
+        secret=probe_secret,
+        enable_secret=None,
+        device_type="cisco",
+        timeout_seconds=5.0,
+        allow_legacy_ssh=False,
+    )
+    assert "disabled_algorithms" not in captured_calls[0]
+
+    import transports.ssh.connector as ssh_conn
+
+    warn_msgs: list[str] = []
+    orig_warn = ssh_conn.logger.warning
+
+    def _capture_warn(msg: object, *args: Any, **kwargs: Any) -> None:
+        warn_msgs.append(str(msg))
+        orig_warn(msg, *args, **kwargs)
+
+    monkeypatch.setattr(ssh_conn.logger, "warning", _capture_warn)
+    backend.connect(
+        host="10.0.0.11",
+        port=22,
+        username="netops",
+        secret=probe_secret,
+        enable_secret=None,
+        device_type="cisco-asa",
+        timeout_seconds=5.0,
+        allow_legacy_ssh=True,
+    )
+    assert captured_calls[1]["device_type"] == "cisco_asa"
+    assert captured_calls[1]["disabled_algorithms"] == {
+        "pubkeys": ["rsa-sha2-512", "rsa-sha2-256"]
+    }
+    assert any("Opt-in legacy SSH" in m for m in warn_msgs)
+    _ = tmp_path

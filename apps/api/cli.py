@@ -22,7 +22,12 @@ from configs.settings import load_settings
 from core.application_services.container import AppContainer
 from network.inventory.field_inventory import FieldDeviceRecord
 from security.credentials.vault import CredentialBackend, CredentialStoreRequest
-from transports.base import ConnectionConfig, DeviceTransport, TransportType
+from transports.base import (
+    ConnectionConfig,
+    DeviceTransport,
+    TransportType,
+    default_baud_rate_for_vendor,
+)
 from transports.serial.connector import detect_vendor_from_text
 
 console = Console()
@@ -95,9 +100,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_dev_add.add_argument("--name", required=True)
     p_dev_add.add_argument("--vendor", required=True)
     p_dev_add.add_argument("--host", default=None, dest="device_host")
-    p_dev_add.add_argument("--port", type=int, default=22, dest="device_port")
+    p_dev_add.add_argument("--port", type=int, default=None, dest="device_port")
     p_dev_add.add_argument("--com-port", default=None)
-    p_dev_add.add_argument("--baudrate", type=int, default=9600)
+    p_dev_add.add_argument("--baudrate", type=int, default=None)
+    p_dev_add.add_argument("--legacy-ssh", action="store_true", dest="allow_legacy_ssh")
     p_dev_add.add_argument("--username", default="")
     p_dev_add.add_argument("--role", default="switch")
     p_dev_add.add_argument("--floor", default="")
@@ -129,7 +135,7 @@ def build_parser() -> argparse.ArgumentParser:
     t_grp.add_argument("--com", dest="com_port", help="Serial COM port (e.g. COM3)")
     t_grp.add_argument("--device", dest="device_name", help="Registered device name")
     p_triage.add_argument("--vendor", default="auto")
-    p_triage.add_argument("--baudrate", type=int, default=9600)
+    p_triage.add_argument("--baudrate", type=int, default=None)
     p_triage.add_argument("--ollama-model", default=None, help="Optional local Ollama model name")
     p_triage.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     p_triage.add_argument("--json", action="store_true", dest="as_json")
@@ -155,7 +161,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_boot.add_argument("--com", required=True, dest="com_port")
     p_boot.add_argument("--file", required=True, type=Path, dest="config_file")
     p_boot.add_argument("--vendor", default="auto")
-    p_boot.add_argument("--baudrate", type=int, default=9600)
+    p_boot.add_argument("--baudrate", type=int, default=None)
     p_boot.add_argument("--dry-run", action="store_true")
     p_boot.add_argument("--yes", action="store_true", help="Confirm apply non-interactively")
 
@@ -379,21 +385,25 @@ def _handle_devices_cli(
         return 0
 
     if args.devices_action == "add":
-        rec = FieldDeviceRecord(
-            name=args.name,
-            vendor=args.vendor,
-            host=args.device_host,
-            port=args.device_port,
-            com_port=args.com_port,
-            baudrate=args.baudrate,
-            username=args.username,
-            role=args.role,
-            floor=args.floor,
-            vault_key=args.vault_key,
-            enable_vault_key=args.enable_vault_key,
-            jump_via=args.jump_via,
-            management_vlan=args.mgmt_vlan,
-        )
+        payload_dev: dict[str, Any] = {
+            "name": args.name,
+            "vendor": args.vendor,
+            "host": args.device_host,
+            "com_port": args.com_port,
+            "username": args.username,
+            "role": args.role,
+            "floor": args.floor,
+            "vault_key": args.vault_key,
+            "enable_vault_key": args.enable_vault_key,
+            "jump_via": args.jump_via,
+            "management_vlan": args.mgmt_vlan,
+            "allow_legacy_ssh": args.allow_legacy_ssh,
+        }
+        if args.device_port is not None:
+            payload_dev["port"] = args.device_port
+        if args.baudrate is not None:
+            payload_dev["baudrate"] = args.baudrate
+        rec = FieldDeviceRecord.model_validate(payload_dev)
         saved = container.field_ops.upsert_device(rec)
         print(saved.model_dump_json(indent=2))
         return 0
@@ -540,10 +550,15 @@ def _handle_bootstrap_cli(
             console.print("Aborted by operator.")
             return 1
 
+    effective_baud = (
+        args.baudrate
+        if args.baudrate is not None
+        else default_baud_rate_for_vendor(vendor)
+    )
     cfg = ConnectionConfig(
         transport_type=TransportType.SERIAL,
         serial_port=args.com_port,
-        baud_rate=args.baudrate,
+        baud_rate=effective_baud,
         device_type_hint=vendor,
     )
     transport = container.field_ops._transport_factory(cfg)

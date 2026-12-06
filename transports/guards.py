@@ -140,6 +140,8 @@ _PEPLINK_ALLOW_PREFIXES: tuple[str, ...] = (
     "support cellular-mdstatus",
 )
 
+_SAFE_HELP_QUERY_RE = re.compile(r"^[a-z0-9/_ .:-]{0,80}\?$")
+
 
 class CommandGuardResult(BaseModel):
     """Structured outcome returned by ReadOnlyCommandGuard."""
@@ -202,10 +204,73 @@ class ReadOnlyCommandGuard:
                     reason=f"Mutating or restricted command prefix '{b_norm}' blocked",
                 )
 
+        if lower == "?":
+            return CommandGuardResult(
+                allowed=True,
+                command=raw,
+                vendor=norm_vendor,
+                reason="Read-only CLI context help '?' is allowed",
+            )
+
+        if lower.endswith("?") and lower.count("?") == 1 and _SAFE_HELP_QUERY_RE.match(lower):
+            return self._check_help_query(raw, lower[:-1].strip(), norm_vendor)
+
         if raw.startswith("/"):
             return self._check_mikrotik(raw, lower, norm_vendor)
 
         return self._check_non_mikrotik(raw, lower, norm_vendor)
+
+    def _check_help_query(self, raw: str, prefix: str, norm_vendor: str) -> CommandGuardResult:
+        if not prefix:
+            return CommandGuardResult(
+                allowed=True,
+                command=raw,
+                vendor=norm_vendor,
+                reason="Read-only CLI context help '?' is allowed",
+            )
+        for blocked in _FORBIDDEN_EXACT_OR_PREFIXES:
+            b_norm = blocked.strip()
+            if prefix == b_norm or prefix.startswith(f"{b_norm} "):
+                return CommandGuardResult(
+                    allowed=False,
+                    command=raw,
+                    vendor=norm_vendor,
+                    reason=f"Mutating help probe for '{b_norm}' is blocked",
+                )
+        if prefix.startswith("/"):
+            if norm_vendor not in {"auto", "mikrotik", "routeros", "unknown"}:
+                return CommandGuardResult(
+                    allowed=False,
+                    command=raw,
+                    vendor=norm_vendor,
+                    reason=f"MikroTik slash command is incompatible with vendor '{norm_vendor}'",
+                )
+            if _MIKROTIK_MUTATING_WORDS_RE.search(prefix):
+                return CommandGuardResult(
+                    allowed=False,
+                    command=raw,
+                    vendor=norm_vendor,
+                    reason="Mutating RouterOS verb is forbidden in read-only help probe",
+                )
+            return CommandGuardResult(
+                allowed=True,
+                command=raw,
+                vendor=norm_vendor,
+                reason="Read-only RouterOS context help query allowed",
+            )
+        if norm_vendor in {"peplink", "pepwave"} and prefix == "support":
+            return CommandGuardResult(
+                allowed=True,
+                command=raw,
+                vendor=norm_vendor,
+                reason="Read-only Peplink 'support ?' context help allowed",
+            )
+        res = self._check_non_mikrotik(raw, prefix, norm_vendor)
+        if res.allowed:
+            return res.model_copy(
+                update={"reason": "Read-only CLI context help query allowed"}
+            )
+        return res
 
     def assert_read_only(self, command: str, *, vendor: str = "auto") -> CommandGuardResult:
         """Raise AuthorizationError if command violates read-only guardrails."""

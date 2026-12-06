@@ -12,6 +12,7 @@ from ai.training.engine import (
 )
 from ai.training.models import (
     AgentScenarioSubmission,
+    FieldValidationEvidenceRecord,
     LearningCycleReport,
     LearningGap,
     NetworkScenario,
@@ -27,11 +28,13 @@ from ai.training.models import (
     WorkflowLifecycleState,
     WorkflowMemoryRecord,
     WorkflowStep,
+    compute_evidence_sha256,
 )
 
 __all__ = [
     "AgentScenarioSubmission",
     "ContinuousLearningLoop",
+    "FieldValidationEvidenceRecord",
     "LearningCycleReport",
     "LearningGap",
     "NetworkScenario",
@@ -54,4 +57,5 @@ __all__ = [
     "WorkflowStep",
     "build_scenario_catalog",
     "build_training_loop",
+    "compute_evidence_sha256",
 ]

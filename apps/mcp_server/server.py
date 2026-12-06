@@ -57,7 +57,7 @@ class _RunShowArgs(BaseModel):
     commands: list[str] = Field(min_length=1)
     device_name: str | None = None
     com_port: str | None = None
-    baudrate: int = Field(default=9600, ge=300, le=921600)
+    baudrate: int | None = Field(default=None, ge=300, le=921600)
     vendor: str = "auto"
     username: str | None = None
     vault_key: str | None = None
@@ -69,7 +69,7 @@ class _SshJumpShowArgs(BaseModel):
     commands: list[str] = Field(min_length=1)
     parent_device: str | None = None
     com_port: str | None = None
-    baudrate: int = Field(default=9600, ge=300, le=921600)
+    baudrate: int | None = Field(default=None, ge=300, le=921600)
     target_username: str = "admin"
     target_vault_key: str | None = None
     target_vendor: str = "auto"
@@ -79,7 +79,7 @@ class _SshJumpShowArgs(BaseModel):
 class _TargetDeviceArgs(BaseModel):
     device_name: str | None = None
     com_port: str | None = None
-    baudrate: int = Field(default=9600, ge=300, le=921600)
+    baudrate: int | None = Field(default=None, ge=300, le=921600)
     vendor: str = "auto"
 
 

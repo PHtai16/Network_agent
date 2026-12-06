@@ -32,7 +32,13 @@ from network.inventory.field_inventory import FieldDeviceInventory, FieldDeviceR
 from security.audit.audit_logger import AuditLogService
 from security.credentials.vault import CredentialVaultService
 from security.redaction.redactor import SecretRedactor
-from transports.base import CommandResult, ConnectionConfig, DeviceTransport, TransportType
+from transports.base import (
+    CommandResult,
+    ConnectionConfig,
+    DeviceTransport,
+    TransportType,
+    default_baud_rate_for_vendor,
+)
 from transports.guards import ReadOnlyCommandGuard
 from transports.jump import (
     InteractiveJumpChannel,
@@ -373,7 +379,7 @@ class FieldOperationsService:
         *,
         device_name: str | None = None,
         com_port: str | None = None,
-        baudrate: int = 9600,
+        baudrate: int | None = None,
         vendor: str = "auto",
         username: str | None = None,
         vault_key: str | None = None,
@@ -419,7 +425,7 @@ class FieldOperationsService:
         commands: list[str],
         parent_device: str | None = None,
         com_port: str | None = None,
-        baudrate: int = 9600,
+        baudrate: int | None = None,
         target_username: str = "admin",
         target_vault_key: str | None = None,
         target_vendor: str = "auto",
@@ -467,7 +473,7 @@ class FieldOperationsService:
         *,
         device_name: str | None = None,
         com_port: str | None = None,
-        baudrate: int = 9600,
+        baudrate: int | None = None,
         vendor: str = "auto",
     ) -> str:
         """Fetch and redact the current running/exported device configuration."""
@@ -497,7 +503,7 @@ class FieldOperationsService:
         *,
         device_name: str | None = None,
         com_port: str | None = None,
-        baudrate: int = 9600,
+        baudrate: int | None = None,
         vendor: str = "auto",
         save_markdown: bool = True,
     ) -> TriageReport:
@@ -1157,7 +1163,7 @@ class FieldOperationsService:
         *,
         device_name: str | None,
         com_port: str | None,
-        baudrate: int,
+        baudrate: int | None,
         vendor: str,
         username: str | None,
         vault_key: str | None,
@@ -1169,11 +1175,16 @@ class FieldOperationsService:
             resolved_vendor = dev.vendor if vendor == "auto" else vendor
             return cfg, resolved_vendor, dev.enable_vault_key
         if com_port:
+            effective_baud = (
+                baudrate
+                if baudrate is not None
+                else default_baud_rate_for_vendor(vendor)
+            )
             return (
                 ConnectionConfig(
                     transport_type=TransportType.SERIAL,
                     serial_port=com_port,
-                    baud_rate=baudrate,
+                    baud_rate=effective_baud,
                     username=username,
                     credential_id=vault_key,
                     device_type_hint=None if vendor == "auto" else vendor,

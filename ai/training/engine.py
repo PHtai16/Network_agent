@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import getpass
+import hmac
 import json
 import logging
 import re
 import uuid
+from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
+
+from pydantic import ValidationError as PydanticValidationError
 
 from ai.knowledge.field_docs import FieldDocStore
 from ai.knowledge.models import KnowledgeItemDTO, KnowledgeStatus
@@ -16,6 +22,7 @@ from ai.knowledge.vendor_docs import CANONICAL_VENDOR_ORDER, VendorDocLoader, no
 from ai.training.catalog import build_scenario_catalog
 from ai.training.models import (
     AgentScenarioSubmission,
+    FieldValidationEvidenceRecord,
     LearningCycleReport,
     LearningGap,
     NetworkScenario,
@@ -29,8 +36,9 @@ from ai.training.models import (
     WorkflowLifecycleState,
     WorkflowMemoryRecord,
     WorkflowStep,
+    compute_evidence_sha256,
 )
-from core.exceptions import NotFoundError, ValidationError
+from core.exceptions import AuthorizationError, NotFoundError, ValidationError
 from drivers.base.models import VerificationStatus
 from drivers.base.registry import (
     CapabilityRegistry,
@@ -975,9 +983,15 @@ class WorkflowMemoryStore:
         *,
         knowledge_service: KnowledgeService,
         redactor: SecretRedactor,
+        evidence_roots: Sequence[Path] | None = None,
     ) -> None:
         self._kb = knowledge_service
         self._redactor = redactor
+        self._evidence_roots: tuple[Path, ...] | None = (
+            tuple(r.resolve() for r in evidence_roots)
+            if evidence_roots is not None
+            else None
+        )
 
     def record_workflow(
         self,
@@ -1073,22 +1087,97 @@ class WorkflowMemoryStore:
         )
         return self._item_to_workflow(promoted)
 
+    def write_evidence_artifact(
+        self,
+        *,
+        target_dir: Path,
+        run_id: str,
+        verification_level: Literal["SIMULATOR_VERIFIED", "PHYSICAL_DEVICE_VERIFIED"],
+        topology: str,
+        vendor: str,
+        device_model: str,
+        os_version: str,
+        executor_identity: str,
+        log_excerpt: str,
+        passed: bool,
+    ) -> Path:
+        """Persist a redacted, SHA-256-hashed field/simulator evidence JSON artifact."""
+        if ".." in run_id or "/" in run_id or "\\" in run_id:
+            raise ValidationError(f"Invalid evidence run_id: '{run_id}'")
+        safe_log = self._redactor.redact_text(log_excerpt)
+        if self._redactor.contains_registered_secret(safe_log):
+            raise ValidationError("Evidence log contains an unredacted registered secret")
+        record = FieldValidationEvidenceRecord(
+            run_id=run_id,
+            verification_level=verification_level,
+            recorded_at=datetime.now(UTC),
+            topology=topology,
+            vendor=normalize_vendor_key(vendor) or vendor,
+            device_model=device_model,
+            os_version=os_version,
+            executor_identity=executor_identity,
+            log_excerpt=safe_log,
+            passed=passed,
+            log_sha256=compute_evidence_sha256(safe_log),
+        )
+        root = target_dir.resolve()
+        if self._evidence_roots is not None and not any(
+            root.is_relative_to(allowed) for allowed in self._evidence_roots
+        ):
+            raise AuthorizationError(
+                f"Evidence output directory escapes allowed roots: {target_dir}"
+            )
+        root.mkdir(parents=True, exist_ok=True)
+        out_path = (root / f"{record.run_id}.json").resolve()
+        if not out_path.is_relative_to(root):
+            raise AuthorizationError("Evidence artifact path escapes target directory")
+        out_path.write_text(record.model_dump_json(indent=2), encoding="utf-8")
+        return out_path
+
     def mark_field_validated(
         self,
         *,
         knowledge_item_id: str,
         reviewer: str,
-        device_evidence_ref: str,
-        evidence_summary: str,
-        verification_level: Literal["SIMULATOR_VERIFIED", "PHYSICAL_DEVICE_VERIFIED"],
+        evidence_path: Path | str,
+        evidence_summary: str = "",
     ) -> WorkflowMemoryRecord:
-        """Advance a VERIFIED workflow to FIELD_VALIDATED using real lab/device evidence."""
+        """Advance VERIFIED -> FIELD_VALIDATED using a verified evidence artifact file."""
         if reviewer.strip().lower() in _AUTOMATED_ACTORS:
             raise ValidationError("FIELD_VALIDATED requires an explicit human reviewer")
-        safe_ref = device_evidence_ref.strip()
-        if not safe_ref:
-            raise ValidationError("FIELD_VALIDATED requires a non-empty device_evidence_ref")
+        resolved = Path(evidence_path).resolve()
+        if self._evidence_roots is not None and not any(
+            resolved.is_relative_to(root) for root in self._evidence_roots
+        ):
+            raise AuthorizationError(
+                f"Evidence artifact escapes allowed roots: {evidence_path}"
+            )
+        if not resolved.is_file():
+            raise NotFoundError(f"Field validation evidence artifact not found: {resolved}")
+        if resolved.stat().st_size > 2_000_000:
+            raise ValidationError("Field validation evidence artifact exceeds 2 MB limit")
+
+        try:
+            raw_obj = json.loads(resolved.read_text(encoding="utf-8"))
+            record = FieldValidationEvidenceRecord.model_validate(raw_obj)
+        except (ValueError, PydanticValidationError) as exc:
+            raise ValidationError(f"Invalid field validation evidence artifact: {exc}") from exc
+
+        if not record.passed:
+            raise ValidationError("Cannot mark FIELD_VALIDATED from a failing evidence run")
+        expected_hash = compute_evidence_sha256(record.log_excerpt)
+        if not hmac.compare_digest(record.log_sha256.lower(), expected_hash):
+            raise ValidationError(
+                "Field validation evidence integrity check failed: log_sha256 mismatch"
+            )
+        if self._redactor.contains_registered_secret(record.log_excerpt):
+            raise ValidationError("Evidence log contains an unredacted registered secret")
+
         current = self.get_workflow(knowledge_item_id)
+        if normalize_vendor_key(record.vendor) != current.vendor:
+            raise ValidationError(
+                f"Evidence vendor '{record.vendor}' does not match workflow '{current.vendor}'"
+            )
         if current.workflow_state not in {
             WorkflowLifecycleState.VERIFIED,
             WorkflowLifecycleState.FIELD_VALIDATED,
@@ -1097,15 +1186,23 @@ class WorkflowMemoryStore:
                 f"Workflow must reach VERIFIED before FIELD_VALIDATED "
                 f"(got {current.workflow_state.value})"
             )
+
         src = (
             "physical_device_validation"
-            if verification_level == "PHYSICAL_DEVICE_VERIFIED"
+            if record.verification_level == "PHYSICAL_DEVICE_VERIFIED"
             else "simulator_validation"
+        )
+        local_user = getpass.getuser()
+        details = (
+            f"[REF:{record.run_id}] sha256={record.log_sha256[:16]} "
+            f"model={record.device_model} os={record.os_version} "
+            f"topo={record.topology} executor={record.executor_identity} "
+            f"os_user={local_user} {evidence_summary}".strip()
         )
         updated = self._kb.add_evidence(
             item_id=knowledge_item_id,
             source_type=src,
-            evidence_summary=f"[REF:{safe_ref}] {evidence_summary}",
+            evidence_summary=details,
             passed_regression=True,
             actor=reviewer,
             strip_project_identifiers=True,
@@ -1556,6 +1653,7 @@ def build_training_loop(
     workflow_memory = WorkflowMemoryStore(
         knowledge_service=container.knowledge_service,
         redactor=container.redactor,
+        evidence_roots=(container.settings.runtime_dir.resolve(),),
     )
     simulator = ScenarioSimulator(
         field_docs=container.field_docs,

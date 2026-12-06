@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from core.exceptions import NotFoundError, ValidationError
-from transports.base import ConnectionConfig, RetryPolicy, TransportType
+from transports.base import (
+    ConnectionConfig,
+    RetryPolicy,
+    TransportType,
+    default_baud_rate_for_vendor,
+    default_ssh_port_for_vendor,
+)
 
 
 class FieldDeviceRecord(BaseModel):
@@ -32,6 +39,21 @@ class FieldDeviceRecord(BaseModel):
     management_vlan: int | None = Field(default=None, ge=1, le=4094)
     tags: list[str] = Field(default_factory=list)
     notes: str = ""
+    allow_legacy_ssh: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _apply_vendor_defaults(cls, raw: Any) -> Any:
+        if not isinstance(raw, dict):
+            return raw
+        data = dict(raw)
+        vendor = str(data.get("vendor") or "auto")
+        os_family = str(data.get("os_family") or "")
+        if data.get("baudrate") is None:
+            data["baudrate"] = default_baud_rate_for_vendor(vendor, os_family=os_family)
+        if data.get("port") is None:
+            data["port"] = default_ssh_port_for_vendor(vendor)
+        return data
 
     @field_validator("name")
     @classmethod
@@ -153,6 +175,7 @@ class FieldDeviceInventory:
             timeout_seconds=timeout_seconds,
             retry_policy=RetryPolicy(max_attempts=2, initial_delay_seconds=0.2),
             device_type_hint=dev.vendor,
+            allow_legacy_ssh=dev.allow_legacy_ssh,
         )
 
     def _load_doc(self) -> _InventoryDocument:

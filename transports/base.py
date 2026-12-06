@@ -57,6 +57,7 @@ class ConnectionConfig(BaseModel):
     retry_policy: RetryPolicy = Field(default_factory=RetryPolicy)
     verify_tls: bool = True
     device_type_hint: str | None = None
+    allow_legacy_ssh: bool = False
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -93,6 +94,75 @@ def default_port_for_transport(transport_type: TransportType) -> int:
             return 443
         case TransportType.SERIAL:
             return 0
+
+
+VENDOR_DEFAULT_BAUD_RATES: dict[str, int] = {
+    "cisco": 9600,
+    "ios": 9600,
+    "ios-xe": 9600,
+    "nxos": 9600,
+    "nx-os": 9600,
+    "cisco-asa": 9600,
+    "cisco-s300": 9600,
+    "cisco-cbs": 9600,
+    "cisco-wlc": 9600,
+    "mikrotik": 115200,
+    "routeros": 115200,
+    "mikrotik-chr": 9600,
+    "fortinet": 9600,
+    "fortios": 9600,
+    "fortigate": 9600,
+    "juniper": 9600,
+    "junos": 9600,
+    "huawei": 9600,
+    "vrp": 9600,
+    "h3c": 9600,
+    "comware": 9600,
+    "comware-v5": 9600,
+    "comware-v7": 9600,
+    "comware-v9": 9600,
+    "aruba": 115200,
+    "aruba-cx": 115200,
+    "aos-cx": 115200,
+    "aruba-s": 9600,
+    "aos-s": 9600,
+    "hp-procurve": 9600,
+    "procurve": 9600,
+    "ruijie": 9600,
+    "rgos": 9600,
+    "tp-link": 38400,
+    "tplink": 38400,
+    "jetstream": 38400,
+    "omada": 38400,
+    "peplink": 115200,
+    "pepwave": 115200,
+}
+
+
+def default_baud_rate_for_vendor(
+    vendor: str | None,
+    *,
+    os_family: str | None = None,
+    model: str | None = None,
+) -> int:
+    """Return typical vendor console baud rate while honoring OS/model hints."""
+    norm_vendor = (vendor or "auto").strip().lower().replace("_", "-")
+    hint = f"{os_family or ''} {model or ''}".lower()
+    if norm_vendor in {"mikrotik", "routeros"} and ("chr" in hint or "x86" in hint):
+        return 9600
+    if any(tok in hint for tok in ("aos-s", "procurve", "2930", "2530", "3810")):
+        return 9600
+    if any(tok in hint for tok in ("aos-cx", "6100", "6200", "6300")):
+        return 115200
+    return VENDOR_DEFAULT_BAUD_RATES.get(norm_vendor, 9600)
+
+
+def default_ssh_port_for_vendor(vendor: str | None) -> int:
+    """Return default SSH port for a vendor (8822 for Peplink, 22 otherwise)."""
+    norm = (vendor or "").strip().lower().replace("_", "-")
+    if norm in {"peplink", "pepwave"}:
+        return 8822
+    return 22
 
 
 class CommandResult(BaseModel):

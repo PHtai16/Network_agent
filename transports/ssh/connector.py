@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import logging
 import time
 from collections.abc import Callable
 from typing import Any, Protocol
@@ -16,12 +17,22 @@ from transports.base import (
     run_with_retry,
 )
 
+logger = logging.getLogger("nea.transports.ssh")
+
 NETMIKO_DEVICE_TYPES: dict[str, str] = {
     "cisco": "cisco_ios",
     "ios": "cisco_ios",
     "ios-xe": "cisco_xe",
     "nxos": "cisco_nxos",
     "nx-os": "cisco_nxos",
+    "cisco-asa": "cisco_asa",
+    "asa": "cisco_asa",
+    "cisco-s300": "cisco_s300",
+    "cisco-cbs": "cisco_s300",
+    "sg300": "cisco_s300",
+    "cbs": "cisco_s300",
+    "cisco-wlc": "cisco_wlc",
+    "aireos": "cisco_wlc",
     "mikrotik": "mikrotik_routeros",
     "routeros": "mikrotik_routeros",
     "fortinet": "fortinet",
@@ -30,13 +41,23 @@ NETMIKO_DEVICE_TYPES: dict[str, str] = {
     "junos": "juniper_junos",
     "huawei": "huawei",
     "vrp": "huawei",
+    "h3c": "hp_comware",
+    "comware": "hp_comware",
+    "comware-v5": "hp_comware",
+    "comware-v7": "hp_comware",
+    "comware-v9": "hp_comware",
     "aruba": "aruba_aoscx",
     "aos-cx": "aruba_aoscx",
     "aruba-s": "aruba_os",
+    "aos-s": "aruba_os",
+    "hp-procurve": "hp_procurve",
+    "procurve": "hp_procurve",
     "ruijie": "ruijie_os",
     "rgos": "ruijie_os",
     "tp-link": "tplink_jetstream",
     "tplink": "tplink_jetstream",
+    "peplink": "generic",
+    "pepwave": "generic",
 }
 
 
@@ -45,8 +66,9 @@ def resolve_netmiko_device_type(vendor_or_hint: str | None) -> str:
     cleaned = (vendor_or_hint or "").strip().lower()
     if not cleaned or cleaned in {"auto", "unknown"}:
         return "autodetect"
-    if cleaned in NETMIKO_DEVICE_TYPES:
-        return NETMIKO_DEVICE_TYPES[cleaned]
+    normalized = cleaned.replace("_", "-")
+    if normalized in NETMIKO_DEVICE_TYPES:
+        return NETMIKO_DEVICE_TYPES[normalized]
     return cleaned
 
 
@@ -95,6 +117,7 @@ class NetmikoSshBackend:
         enable_secret: str | None,
         device_type: str,
         timeout_seconds: float,
+        allow_legacy_ssh: bool = False,
     ) -> None:
         """Connect via netmiko.ConnectHandler."""
         try:
@@ -106,18 +129,28 @@ class NetmikoSshBackend:
             ) from exc
         auth_exc_cls = getattr(netmiko, "NetmikoAuthenticationException", Exception)
         timeout_exc_cls = getattr(netmiko, "NetmikoTimeoutException", Exception)
-        try:
-            self._conn = netmiko.ConnectHandler(
-                device_type=resolve_netmiko_device_type(device_type),
-                host=host,
-                port=port,
-                username=username,
-                password=secret or "",
-                secret=enable_secret or "",
-                conn_timeout=int(max(timeout_seconds, 1)),
-                auth_timeout=int(max(timeout_seconds, 1)),
-                banner_timeout=int(max(timeout_seconds, 5)),
+        conn_kwargs: dict[str, Any] = {
+            "device_type": resolve_netmiko_device_type(device_type),
+            "host": host,
+            "port": port,
+            "username": username,
+            "password": secret or "",
+            "secret": enable_secret or "",
+            "conn_timeout": int(max(timeout_seconds, 1)),
+            "auth_timeout": int(max(timeout_seconds, 1)),
+            "banner_timeout": int(max(timeout_seconds, 5)),
+        }
+        if allow_legacy_ssh:
+            logger.warning(
+                "Opt-in legacy SSH enabled; disabling SHA-2 RSA pubkeys "
+                "(paramiko 5.1 omits removed SHA-1 KEX, use Serial or jump host for IOS 12.x)",
+                extra={"context": {"host": host, "port": port, "device_type": device_type}},
             )
+            conn_kwargs["disabled_algorithms"] = {
+                "pubkeys": ["rsa-sha2-512", "rsa-sha2-256"],
+            }
+        try:
+            self._conn = netmiko.ConnectHandler(**conn_kwargs)
             if enable_secret and hasattr(self._conn, "enable"):
                 self._conn.enable()
         except auth_exc_cls as exc:
@@ -209,15 +242,18 @@ class SshTransport:
         device_type = resolve_netmiko_device_type(self.config.device_type_hint)
 
         def _do_connect() -> None:
-            self._backend.connect(
-                host=host,
-                port=port,
-                username=username,
-                secret=secret,
-                enable_secret=enable_secret,
-                device_type=device_type,
-                timeout_seconds=self.config.timeout_seconds,
-            )
+            kwargs: dict[str, Any] = {
+                "host": host,
+                "port": port,
+                "username": username,
+                "secret": secret,
+                "enable_secret": enable_secret,
+                "device_type": device_type,
+                "timeout_seconds": self.config.timeout_seconds,
+            }
+            if self.config.allow_legacy_ssh:
+                kwargs["allow_legacy_ssh"] = True
+            self._backend.connect(**kwargs)
 
         try:
             run_with_retry(_do_connect, self.config.retry_policy, sleep_fn=self._sleep)
