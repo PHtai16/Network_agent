@@ -1,182 +1,365 @@
 # Tiến độ dự án Network Engineer Agent - NEA
 
 - **Kho lưu trữ**: [https://github.com/PHtai16/Network_agent](https://github.com/PHtai16/Network_agent)
-- **Kiến trúc mục tiêu**: Modular Monolith trên Windows cho Lab và Production
+- **Kiến trúc chuẩn**: Modular Monolith 5 tầng, Local-First trên Windows, một nguồn logic duy nhất qua Application Services của Core Engine
+- **Giao diện AI**: `BOTH` - Native AI Chat tích hợp và External Integration Gateway với `MCP Server`, `REST API`, `WebSocket` và `Python SDK` cho Antigravity, Claude Code, Codex và AI-Village
+- **Core Skills khởi đầu**: `incident-investigation` và `network-deployment`
 - **Cập nhật gần nhất**: 2026-12-06
 
 ---
 
-## 1. Bảng tổng quan tiến độ các Phase
+## 1. Kiến trúc chuẩn 5 tầng, Tách 6 lớp trách nhiệm và Thứ tự ưu tiên
 
-| Phase | Tên giai đoạn | Hạng mục hoàn thành | Trạng thái | Cấp nghiệm thu cao nhất | Commit tham chiếu |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| INIT | Khởi tạo kho dự án và tài liệu nền | 1 / 1 | DONE | - | Chờ đồng bộ commit đầu |
-| Phase 0 | Architecture & Foundation | 0 / 6 | PENDING | - | - |
-| Phase 1 | Device Connection Engine | 0 / 6 | PENDING | - | - |
-| Phase 2 | Multi-Vendor Driver System | 0 / 9 | PENDING | - | - |
-| Phase 3 | Discovery & Inventory | 0 / 6 | PENDING | - | - |
-| Phase 4 | Network Planning & Topology | 0 / 6 | PENDING | - | - |
-| Phase 5 | Configuration Engine | 0 / 6 | PENDING | - | - |
-| Phase 6 | Full Network Deployment | 0 / 7 | PENDING | - | - |
-| Phase 7 | Validation & Recovery | 0 / 6 | PENDING | - | - |
-| Phase 8 | Documentation & Visualization | 0 / 6 | PENDING | - | - |
-| Phase 9 | Learning & Optimization | 0 / 6 | PENDING | - | - |
+| Tầng | Tên tầng | Thành phần phụ trách chính |
+| :--- | :--- | :--- |
+| Layer 1 | User Interface | Desktop App trên Windows, Native AI Chat, Skill Management UI, Project Dashboard, Device Manager, Topology Designer, Configuration Review, Deployment & Approval Center, Validation Dashboard, Documentation Center, Learning & Knowledge Center |
+| Layer 2 | External Integration Gateway | `MCP Server`, `REST API` `/api/v1/*`, `WebSocket`, `Python SDK`, Authentication & Authorization, Request Validation, Rate Limiting, Audit Logging |
+| Layer 3 | Application Core & Skill Layer | Application Services, Skill Registry, Skill Runner, Core Skills `incident-investigation` và `network-deployment`, Project Manager, Requirement Parser, Discovery, Adaptive Investigation Engine, Network Planner, Topology Engine, Reconciliation Engine, Configuration Engine, Workflow Engine, Policy & Approval L0-L3, Deployment Engine, Validation Engine, Recovery Manager, Documentation Engine, Learning Engine |
+| Layer 4 | Network Infrastructure & External Bridges | Transports Serial/USB, SSH, NETCONF, RESTCONF, Vendor API, Connection & Console Session Manager, Device Driver Registry, Capability Registry, `MCP Client Adapter` kèm fallback driver nội bộ, GNS3, EVE-NG, Ansible |
+| Layer 5 | Data & Security | SQLite Database 28+ bảng, Config Backup Storage, Project Files, Windows Credential Vault, Knowledge DB, Workflow State Storage, Audit Log, Event History |
+
+Tách bạch 6 lớp trách nhiệm thực thi mạng: `Transport` -> `Device Driver` -> `Configuration Engine` -> `Policy & Approval Engine` -> `Deployment Engine` -> `Validation Engine`. Device Driver chỉ giữ phần nhận diện, thu thập dữ liệu chuẩn hóa và thao tác nguyên tử theo capability, không gánh trách nhiệm sinh cấu hình Blueprint hay kiểm tra business policy.
+
+Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. Data Integrity` -> `3. Correctness` -> `4. Reliability` -> `5. Recoverability` -> `6. Integration` -> `7. Usability` -> `8. Performance` -> `9. Extensibility`.
 
 ---
 
-## 2. Quy ước trạng thái và 3 cấp nghiệm thu
+## 2. Quy ước trạng thái, 7 Nhãn nghiệm thu và Definition of Done
 
 ### Trạng thái công việc
 - `PENDING`: Chưa bắt đầu triển khai.
 - `IN_PROGRESS`: Đang xây dựng hoặc đang chạy kiểm thử.
-- `BLOCKED`: Gặp lỗi thiết kế, thiếu phần cứng hoặc không đạt tiêu chí kiểm thử bắt buộc.
-- `DONE`: Đã hoàn tất mã nguồn, tài liệu và có bằng chứng kiểm thử kèm mã commit hợp lệ.
+- `BLOCKED`: Gặp lỗi thiết kế, thiếu quyền/phần cứng hoặc không đạt tiêu chí nghiệm thu bắt buộc.
+- `DONE`: Đã hoàn tất mã nguồn, tài liệu và có bằng chứng kiểm thử thực tế kèm mã commit hợp lệ.
 
-### Cấp nghiệm thu
-- `UNIT_VERIFIED`: Vượt qua toàn bộ unit test và mock Serial/SSH cho module độc lập.
-- `OFFLINE_INTEGRATION_VERIFIED`: Chạy tích hợp thành công nhiều module trong lab GNS3 hoặc EVE-NG.
-- `PHYSICAL_DEVICE_VERIFIED`: Xác minh trực tiếp trên thiết bị phần cứng thật đúng model và firmware.
+### 7 Nhãn nghiệm thu bắt buộc
+- `NOT_IMPLEMENTED`: Chưa có mã nguồn triển khai.
+- `IMPLEMENTED`: Đã tích hợp mã nguồn vào hệ thống nhưng chưa hoàn tất kiểm thử.
+- `UNIT_VERIFIED`: Vượt qua toàn bộ unit test độc lập cho module.
+- `OFFLINE_INTEGRATION_VERIFIED`: Phối hợp thành công nhiều module hoặc với mock device.
+- `SIMULATOR_VERIFIED`: Kiểm chứng thành công trên môi trường mô phỏng GNS3 hoặc EVE-NG.
+- `PHYSICAL_DEVICE_VERIFIED`: Xác minh trực tiếp trên thiết bị vật lý đúng vendor, model và firmware khi có sự cho phép của người dùng.
+- `BLOCKED`: Không thể nghiệm thu do lỗi chặn hoặc thiếu điều kiện kiểm chứng.
 
-Nguyên tắc bắt buộc: Một mục việc chỉ được đánh dấu hỗ trợ thiết bị thật sau khi đạt cấp `PHYSICAL_DEVICE_VERIFIED`. Tuyệt đối không dùng kết quả `UNIT_VERIFIED` để kết luận khả năng chạy ổn định trên hạ tầng vật lý.
+### Quy tắc Definition of Done
+- Một module chỉ đạt `DONE` khi có implementation thực tế, interface rõ ràng, error handling, structured logging, unit tests, integration tests phù hợp, tài liệu, tích hợp vào Application Services, không làm hỏng chức năng hiện có và có bằng chứng kiểm thử.
+- Phần trăm hoàn thành từng Phase được tính theo tiêu chí nghiệm thu thực tế, tuyệt đối không ước lượng cảm tính và không dùng kết quả mock/unit để khẳng định hỗ trợ thiết bị vật lý.
 
 ---
 
-## 3. Danh mục công việc chi tiết theo Phase
+## 3. Bảng tổng quan tiến độ các Phase
 
-### INIT - Khởi tạo kho dự án
-- [x] `INIT.01` Tạo `.gitignore`, viết `README.md` mô tả kiến trúc và cấu trúc thư mục, tạo `docs/PROGRESS.md` và đồng bộ lên GitHub. | Trạng thái: `DONE` | Commit: `-`
+| Phase | Tên giai đoạn | Hạng mục hoàn thành | % Hoàn thành | Trạng thái | Nhãn nghiệm thu cao nhất | Commit tham chiếu |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| INIT | Khởi tạo kho dự án và bộ 5 tài liệu nền | 2 / 2 | 100% | DONE | - | `4c3c66f` |
+| Phase 0 | Architecture & Foundation | 0 / 11 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 1 | Desktop & Core Runtime | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 2 | Device Connection Engine | 0 / 8 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 3 | Device Driver Framework | 0 / 6 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 4 | Discovery & Adaptive Investigation | 0 / 9 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 5 | Requirement Importer | 0 / 6 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 6 | Network Planning, Reconciliation & Topology | 0 / 9 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 7 | Configuration Engine | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 8 | Skill Runner, Workflow & Deployment | 0 / 9 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 9 | Validation, Recovery & Skills E2E | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 10 | Documentation Engine | 0 / 6 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 11 | Native AI Chat & Skill UI | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 12 | MCP Server & External Integration | 0 / 8 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 13 | Learning & Knowledge Engine | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 14 | End-to-End Hardening & Packaging | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+
+---
+
+## 4. Danh mục công việc chi tiết theo Phase
+
+### INIT - Khởi tạo kho dự án và 5 Tài liệu nền
+- [x] `INIT.01` Tạo `.gitignore`, `README.md` và `docs/PROGRESS.md`, khởi tạo Git và đồng bộ commit đầu tiên lên `PHtai16/Network_agent`. | Trạng thái: `DONE` | Nhãn: `-` | Bằng chứng: commit `4c3c66f` trên nhánh `main`
+- [x] `INIT.02` Chốt bộ 5 tài liệu nền thống nhất gồm `README.md`, `docs/PROGRESS.md`, `docs/ARCHITECTURE.md`, `docs/SKILL_SPECIFICATION.md` và `docs/WORKFLOW_SPECIFICATION.md` và đồng bộ Git. | Trạng thái: `DONE` | Nhãn: `-` | Bằng chứng: Đã chốt đủ 5 tài liệu nền và đồng bộ lên nhánh main
 
 ### Phase 0 - Architecture & Foundation
-- [ ] `P00.01` Chốt đặc tả kiến trúc chi tiết trong `docs/ARCHITECTURE.md` và chính sách trong `docs/SECURITY_POLICY.md`. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P00.02` Thiết kế và khởi tạo schema cơ sở dữ liệu bền vững cho inventory, job, workflow state và audit log. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P00.03` Xây dựng hợp đồng chuẩn 12 phương thức cho Device Driver, Device Profile và Generic Driver SDK. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P00.04` Thiết lập môi trường Python, FastAPI và bộ kiểm thử chuẩn trên Windows. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P00.05` Xây dựng lớp logging cấu trúc có lọc bí mật tự động và nhật ký audit bất biến. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P00.06` Xây dựng Credential Vault mã hóa cục bộ phục vụ lưu trữ tài khoản thiết bị và PPPoE. | Trạng thái: `PENDING` | Bằng chứng: `-`
+- [ ] `P00.01` Audit toàn bộ workspace, Git status, dependencies, khả năng tái sử dụng và các rủi ro kỹ thuật hiện hữu. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P00.02` Chốt chi tiết ranh giới Application Services, tách bạch 6 lớp trách nhiệm thực thi mạng và ranh giới `MCP Server` với `MCP Client Adapter` trong `docs/MODULES.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P00.03` Chốt schema Pydantic v2 cho Skill Manifest và hợp đồng chuẩn hóa của `Skill Registry` dựa trên `docs/SKILL_SPECIFICATION.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P00.04` Xây dựng cấu trúc thư mục mã nguồn giai đoạn nền tảng, không tạo sẵn hàng loạt thư mục rỗng. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P00.05` Thiết kế và khởi tạo SQLite schema 28+ bảng cho Project, Skill Run, Investigation Hypothesis, Reconciliation Drift, Workflow và Audit Log kèm Alembic migration trong `docs/DATABASE_SCHEMA.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P00.06` Xây dựng hệ thống structured logging có correlation ID, rotation và bộ lọc redaction tự động chặn credentials. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P00.07` Xây dựng lớp quản lý cấu hình cục bộ và môi trường chạy tách biệt dữ liệu nhạy cảm. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P00.08` Thiết lập nền tảng bảo mật và Windows Credential Vault kèm audit trail trong `docs/SECURITY.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P00.09` Thiết lập hạ tầng kiểm thử chuẩn với `pytest`, shared fixtures, type checking và lint trong `docs/TESTING.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P00.10` Hoàn thiện `docs/ROADMAP.md` đồng bộ khung Phase 0 đến Phase 14 và mốc nghiệm thu sớm 2 Core Skills. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P00.11` Hoàn thiện bản build nền tảng đầu tiên chạy sạch với kiểm tra migration và unit test cơ bản. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
 
-### Phase 1 - Device Connection Engine
-- [ ] `P01.01` Tự động phát hiện cổng COM trên Windows, kiểm tra xung đột tiến trình đang chiếm cổng. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P01.02` Xây dựng Serial Console transport qua `pySerial`, tự động nhận diện baud rate và cấu hình cổng nối tiếp. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P01.03` Xây dựng SSH transport qua `Scrapli` và `Netmiko` kèm cơ chế fallback sang Telnet khi cần thiết trong lab. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P01.04` Quản lý phiên kết nối bền vững, hỗ trợ reconnect và khôi phục trạng thái sau đứt kết nối. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P01.05` Xây dựng bộ nhận diện thiết bị đa tầng xác định vendor, model, OS và firmware kèm điểm tin cậy. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P01.06` Lưu trữ toàn bộ session transcript đã lọc sạch mật khẩu phục vụ tra cứu và gỡ lỗi. | Trạng thái: `PENDING` | Bằng chứng: `-`
+**Tiêu chí nghiệm thu Phase 0**: Hoàn tất đặc tả module, Skill Manifest schema, migration SQLite chạy sạch, bộ khung logging, vault và test foundation đạt kiểm chứng ban đầu.
 
-### Phase 2 - Multi-Vendor Driver System
-- [ ] `P02.01` **Đợt 1** - Xây dựng và nghiệm thu Cisco Driver cho Router, Switch và L3 Switch. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P02.02` **Đợt 1** - Xây dựng và nghiệm thu MikroTik Driver cho RouterOS, tập trung WAN và PPPoE Client. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P02.03` **Đợt 1** - Xây dựng và nghiệm thu Fortinet Driver cho FortiGate, Firewall policy và NAT. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P02.04` **Đợt 1** - Hoàn thiện Generic Driver SDK và cập nhật `docs/DEVICE_SUPPORT_MATRIX.md` sau kiểm chứng ba hãng đầu. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P02.05` **Đợt 2** - Xây dựng và nghiệm thu TP-Link Driver cho Switch và Router. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P02.06` **Đợt 2** - Xây dựng và nghiệm thu Juniper Driver cho Router và Switch. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P02.07` **Đợt 2** - Xây dựng và nghiệm thu Huawei Driver cho Router và Switch. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P02.08` **Đợt 2** - Xây dựng và nghiệm thu Ruijie Driver cho Switch và Router. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P02.09` **Đợt 2** - Xây dựng và nghiệm thu Aruba Driver cho Switch và Wireless. | Trạng thái: `PENDING` | Bằng chứng: `-`
+### Phase 1 - Desktop & Core Runtime
+- [ ] `P01.01` Xây dựng Backend Runtime bằng Python + FastAPI phục vụ local API và Application Services. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P01.02` Hoàn thiện vòng đời khởi động, đóng ứng dụng, SQLite database migration và backup/restore tự động. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P01.03` Xây dựng Network Project Manager hỗ trợ Create, Open, Import, Export, Archive, Backup và Restore với cơ chế cách ly dữ liệu giữa các Project. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P01.04` Xây dựng Frontend React + TypeScript + Vite và màn hình Project Dashboard cùng Project Workspace khung. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P01.05` Đánh giá thực tế chi phí vận hành, kích thước, bảo mật và tích hợp Windows để chọn và cấu hình Tauri hoặc Local Web App làm Desktop Runtime. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P01.06` Hoàn thành Vertical Slice đầu cuối: tạo Project, lưu vào database, mở trên GUI, gọi API, tạo và theo dõi Workflow mẫu, khởi động lại ứng dụng và khôi phục nguyên trạng thái. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P01.07` Chạy kiểm thử tích hợp API - DB và xác minh giao diện thực tế khi khởi chạy ứng dụng. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
 
-### Phase 3 - Discovery & Inventory
-- [ ] `P03.01` Thu thập cấu hình đang chạy và facts chuẩn hóa trên từng loại thiết bị đã nhận diện. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P03.02` Khám phá thông tin interface gồm tên cổng, trạng thái link, tốc độ và mô tả. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P03.03` Khám phá VLAN, trunk port và thông số spanning tree nếu thiết bị hỗ trợ. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P03.04` Thu thập bảng định tuyến, default gateway và giao thức định tuyến đang chạy. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P03.05` Khám phá láng giềng qua CDP/LLDP cùng bảng MAC và ARP để phục vụ dựng liên kết thực tế. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P03.06` Dựng và lưu trữ Device Inventory có trạng thái kết nối và mức độ tin cậy nhận diện. | Trạng thái: `PENDING` | Bằng chứng: `-`
+**Tiêu chí nghiệm thu Phase 1**: Ứng dụng khởi chạy ổn định trên Windows, tạo và mở lại Project không mất dữ liệu sau restart, GUI gọi đúng Application Services thực tế.
 
-### Phase 4 - Network Planning & Topology
-- [ ] `P04.01` Xây dựng IP Planner và bộ tính toán Subnet cho Management, User, Server và WAN. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P04.02` Xây dựng VLAN Planner và phân bổ vai trò mạng Core, Distribution, Access. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P04.03` Dựng Physical Topology tách bạch ranh giới giữa liên kết suy luận và liên kết đã xác minh thực tế. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P04.04` Dựng Logical Topology gồm VLAN, Subnet, Gateway, DHCP, Routing, WAN, PPPoE và NAT. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P04.05` Xây dựng Dependency Graph quy định thứ tự triển khai và chặn lan truyền lỗi khi thiết bị tầng trên gặp sự cố. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P04.06` Tạo Network Blueprint chuẩn hóa để chuyển sang giai đoạn phê duyệt L1. | Trạng thái: `PENDING` | Bằng chứng: `-`
+### Phase 2 - Device Connection Engine
+- [ ] `P02.01` Xây dựng bộ phát hiện cổng COM và USB Serial trên Windows, nhận diện tình trạng cổng đang bị PuTTY, Tera Term hoặc tiến trình khác chiếm giữ. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P02.02` Xây dựng Serial/USB Console Connector qua `pySerial` kèm quản lý độc quyền serial session. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P02.03` Xây dựng SSH Connector qua `Scrapli` và `Netmiko` có kiểm soát timeout thực thi lệnh. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P02.04` Xây dựng khung kết nối nền tảng cho NETCONF, RESTCONF và Vendor API Connector. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P02.05` Xây dựng Connection Session Manager và Console Session Manager nội bộ để không phụ thuộc PuTTY hay Tera Term. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P02.06` Cài đặt đầy đủ Connection State, Connection Timeout, Retry Policy, Session Timeout, Reconnect Strategy và Session Lock. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P02.07` Xây dựng Secure Transcript Handling lọc sạch mật khẩu và dữ liệu nhạy cảm trước khi lưu hoặc hiển thị. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P02.08` Kiểm thử với mock serial device, mock SSH device, các tình huống lỗi kết nối và xác minh log redaction. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
 
-### Phase 5 - Configuration Engine
-- [ ] `P05.01` Xây dựng hệ thống template cấu hình tách biệt theo hãng, model và phiên bản OS. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P05.02` Xây dựng trình sinh cấu hình vendor-specific rendering từ Network Blueprint. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P05.03` Xây dựng bộ tính Configuration Diff so sánh cấu hình hiện tại với cấu hình đích. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P05.04` Kiểm tra cú pháp và xung đột tham số trước khi đưa vào hàng đợi duyệt. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P05.05` Triển khai cơ chế Human-in-the-Loop L0-L3, ghi danh tính người duyệt và tự vô hiệu hóa nếu cấu hình đổi sau duyệt. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P05.06` Tích hợp quy trình sao lưu bắt buộc trước khi đẩy cấu hình và thực thi có kiểm soát. | Trạng thái: `PENDING` | Bằng chứng: `-`
+**Tiêu chí nghiệm thu Phase 2**: Phát hiện chính xác cổng COM, kết nối thành công với mock Serial và mock SSH, xử lý lỗi và timeout đúng chuẩn, quản lý độc quyền session và không rò rỉ credentials vào log.
 
-### Phase 6 - Full Network Deployment
-- [ ] `P06.01` Tích hợp workflow engine bền vững trạng thái qua các giai đoạn A đến F vào `docs/WORKFLOW_SPECIFICATION.md`. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P06.02` Triển khai workflow khởi tạo quản trị và cấu hình Core theo thứ tự phụ thuộc. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P06.03` Triển khai workflow Distribution và Access kèm kiểm tra SSH reachability từ máy điều khiển lẫn giữa các thiết bị. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P06.04` Triển khai workflow WAN và PPPoE Client gồm VLAN WAN, MTU/MRU, auth, default route, DNS và NAT. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P06.05` Triển khai workflow Firewall policy, Security Zones, DHCP Scope và Management hardening. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P06.06` Tích hợp điều khiển lab tự động qua GNS3 API và EVE-NG API cho kiểm thử trước production. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P06.07` Tích hợp Ansible runner và cầu nối MCP adapter với cơ chế dự phòng driver nội bộ. | Trạng thái: `PENDING` | Bằng chứng: `-`
+### Phase 3 - Device Driver Framework
+- [ ] `P03.01` Xây dựng Generic Driver SDK với hợp đồng sạch tách biệt khỏi Configuration Engine: `identify_device()`, `connect()`, `disconnect()`, `collect_facts()`, `discover_interfaces()`, `discover_vlans()`, `discover_neighbors()`, `get_running_config()`, `validate_vendor_syntax()`, `backup_config()`, `apply_config()`, `verify_state()`, `restore_config()`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P03.02` Xây dựng Device Driver Registry và Device Capability Registry lưu Vendor, Model, Firmware Range, Supported Protocol, Supported/Unsupported Operations, Known Limitations và Verification Status. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P03.03` Xây dựng bộ Device Identification xác định vendor, model, OS và firmware theo từng mức độ tin cậy. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P03.04` Triển khai nhóm driver ưu tiên cho Cisco, MikroTik và Fortinet theo đúng model và capability thực tế. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P03.05` Thiết lập khung khai báo và mở rộng có kiểm chứng cho TP-Link, Juniper, Huawei, Ruijie và Aruba mà không tuyên bố hỗ trợ vượt quá phạm vi đã test. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P03.06` Chạy mock integration test cho hợp đồng driver, kiểm tra phân biệt unsupported capability và hoàn thiện `docs/DRIVER_SDK.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
 
-### Phase 7 - Validation & Recovery
-- [ ] `P07.01` Xây dựng bộ kiểm thử kết nối thực tế cho Console, SSH giữa các tầng mạng và khả năng thông mạng đích. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P07.02` Xây dựng bộ kiểm thử định tuyến, VLAN, Trunk và phát hiện trạng thái STP bất thường. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P07.03` Xây dựng bộ kiểm thử dịch vụ DHCP, phiên PPPoE, luồng NAT và truy cập Internet từ đúng phân mạng. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P07.04` Cài đặt cơ chế chuyển trạng thái `BLOCKED` khi tiêu chí nghiệm thu trọng yếu thất bại. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P07.05` Kiểm chứng tính toàn vẹn bản backup và xây dựng quy trình restore/rollback an toàn theo năng lực từng hãng. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P07.06` Xây dựng khả năng khôi phục workflow khi ứng dụng khởi động lại hoặc mất kết nối giữa chừng. | Trạng thái: `PENDING` | Bằng chứng: `-`
+**Tiêu chí nghiệm thu Phase 3**: Đăng ký và truy xuất được driver theo capability, giữ đúng ranh giới sạch không chứa logic Blueprint của Configuration Engine, pass mock integration tests và có tài liệu SDK.
 
-### Phase 8 - Documentation & Visualization
-- [ ] `P08.01` Xây dựng giao diện React Flow hiển thị và hiệu chỉnh sơ đồ vật lý, sơ đồ logic. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P08.02` Xây dựng màn hình phê duyệt Deployment Approval L0-L3 kèm diff và pre-deployment checks. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P08.03` Xây dựng mô-đun quản lý IP Address Management, Device Inventory và lịch sử triển khai. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P08.04` Xây dựng trình xuất `Network_Port_Mapping.xlsx` đầy đủ thông tin hai đầu nối, VLAN, phương thức và độ tin cậy xác minh. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P08.05` Xây dựng trình xuất `Network_Deployment_Report.docx` tổng hợp thiết kế, nghiệm thu và bản backup kèm lọc bỏ bí mật. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P08.06` Hoàn thiện đóng gói ứng dụng desktop cho Windows và kiểm thử luồng sử dụng đầu cuối. | Trạng thái: `PENDING` | Bằng chứng: `-`
+### Phase 4 - Discovery & Adaptive Investigation
+- [ ] `P04.01` Thu thập và chuẩn hóa Device Facts gồm vendor, model, firmware/OS version, hostname, serial number khi đọc an toàn và management IP. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P04.02` Khám phá Interface, Interface Status, MAC Address, VLAN, Trunk/Access Mode, Routing Table, ARP Table, MAC Table và Running Configuration kèm phân biệt dữ liệu thiếu với tính năng không hỗ trợ. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P04.03` Khám phá láng giềng qua CDP/LLDP và xây dựng Multi-hop Discovery phân tách ba trạng thái thiết bị: `Discovered`, `Reachable` và `Authenticated`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P04.04` Cài đặt đầy đủ bảy cơ chế kiểm soát khám phá đa tầng: `Multi-hop Discovery`, `Discovery Depth Limit`, `Device Deduplication`, `Network Scope`, `Connection Budget`, `Credential Profile` và `Discovery Evidence`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P04.05` Xử lý an toàn các thiết bị chỉ ở trạng thái `Discovered` thiếu IP quản trị hoặc chưa mở SSH bằng cách ghi nhận vào inventory và dừng chờ người dùng cung cấp phương thức truy cập thay vì đoán tự đăng nhập. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P04.06` Xây dựng **Adaptive Investigation Engine** tiếp nhận triệu chứng, xác định phạm vi thiết bị/dịch vụ, thu thập bằng chứng ban đầu và quản lý vòng đời giả thuyết nguyên nhân. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P04.07` Cài đặt bộ chọn phép kiểm tra động dựa trên bằng chứng bước trước, loại bỏ nhánh kiểm tra thừa khi đã xác minh đúng, chống lặp vô hạn và tách biệt nguyên nhân có bằng chứng với giả thuyết chưa đủ dữ liệu. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P04.08` Lưu trữ Device Inventory bền vững và xây dựng màn hình Device Manager trên GUI kèm giao diện Console/SSH session. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P04.09` Kiểm thử tích hợp Multi-hop Discovery trên topo nhiều tầng giả lập và kịch bản điều tra thích ứng như mất Internet tầng 3. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
 
-### Phase 9 - Learning & Optimization
-- [ ] `P09.01` Xây dựng kho lưu trữ bốn nhóm tri thức Vendor, Troubleshooting, Deployment và Environment. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P09.02` Áp dụng cổng kiểm duyệt chỉ nâng cấp thành tri thức đã xác minh khi có bằng chứng model, firmware và test pass. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P09.03` Xây dựng Troubleshooting Memory gợi ý nguyên nhân từ lịch sử lỗi thực tế. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P09.04` Hoàn thiện Model Router hỗ trợ chuyển đổi linh hoạt giữa nhiều nhà cung cấp LLM. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P09.05` Xây dựng bộ đo chi phí, độ trễ và hiệu năng thực thi theo từng tác vụ. | Trạng thái: `PENDING` | Bằng chứng: `-`
-- [ ] `P09.06` Thiết lập bộ kiểm thử hồi quy tự động liên tục trên kịch bản lab và dữ liệu thật. | Trạng thái: `PENDING` | Bằng chứng: `-`
+**Tiêu chí nghiệm thu Phase 4**: Khám phá đa tầng từ thiết bị gốc tách bạch 3 trạng thái `Discovered`/`Reachable`/`Authenticated`, điều tra sự cố nhiều bước theo bằng chứng thay vì danh sách lệnh cứng và hiển thị đầy đủ trên GUI.
+
+### Phase 5 - Requirement Importer
+- [ ] `P05.01` Xây dựng Importer đọc được DOCX, PDF, XLSX, CSV, TXT, PNG/JPG, sơ đồ mạng và file cấu hình sẵn có mà không yêu cầu lưu plaintext credentials trong thư mục Project. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P05.02` Xây dựng Requirement Parser nhận diện thiết bị và trích xuất VLAN, subnet, gateway, routing và firewall policy thành dữ liệu có cấu trúc kiểm thử được. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P05.03` Xây dựng bộ Contradiction Detection phát hiện các xung đột trong yêu cầu đầu vào. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P05.04` Xây dựng bộ Missing Information Detection chỉ rõ các thông tin bắt buộc còn thiếu trước khi lập kế hoạch. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P05.05` Tách bạch dữ liệu đã xác nhận với dữ liệu suy luận, ngăn chặn tuyệt đối việc tự biến giả định thành yêu cầu chính thức. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P05.06` Xây dựng luồng Human Confirmation cho phép người dùng rà soát và chỉnh sửa dữ liệu trích xuất trên GUI. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+
+**Tiêu chí nghiệm thu Phase 5**: Đọc được bộ file mẫu đa định dạng, trích xuất đúng thiết bị và yêu cầu, bắt được mâu thuẫn/thiếu sót và cho phép người dùng chỉnh sửa xác nhận trên GUI.
+
+### Phase 6 - Network Planning, Reconciliation & Topology
+- [ ] `P06.01` Xây dựng IP Address Management hỗ trợ IPv4, CIDR, subnet calculation, gateway allocation, DHCP pool, static allocation, phát hiện trùng IP và xung đột địa chỉ. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P06.02` Xây dựng bộ lập kế hoạch Physical Design và Logical Design cho VLAN, vai trò Core/Distribution/Access, Router, Firewall, Server và End Devices. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P06.03` Xây dựng **Network Service Profiles** có thể bật theo yêu cầu từng công trình, bao gồm hồ sơ chuyên biệt **Camera/NVR** với Camera VLAN, NVR VLAN, IP Allocation, PoE Capability Inventory, Camera-to-NVR Connectivity, DHCP/Static IP, Management Access Policy và Network Reachability Tests. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P06.04` Thiết kế Routing, DHCP, DNS, NAT, Management Network và chuẩn hóa Network Policy kèm Source, Destination, Service, Action, Direction, Priority và Verification Test. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P06.05` Xây dựng bộ thiết kế WAN/PPPoE Client lấy thông tin xác thực từ Credential Vault và không tự suy đoán tham số ISP như VLAN hay username. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P06.06` Xây dựng Topology Engine dạng dữ liệu có cấu trúc, chuyển đổi giữa Physical và Logical View và phân tách rõ Expected Topology, Discovered Topology và Verified Topology. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P06.07` Xây dựng **Reconciliation Engine** đối chiếu `Expected State` với `Discovered State` để phát hiện lệch cổng uplink, khác model/firmware, lệch VLAN hiện có hoặc thiết bị chưa có IP quản trị và điều chỉnh kế hoạch có kiểm soát. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P06.08` Xây dựng bảng Port Mapping đầy đủ Device A/B, Interface A/B, VLAN, Link Status, Neighbor Evidence, Verification Method, Timestamp và Confidence. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P06.09` Xây dựng Topology Designer và màn hình đối soát Reconciliation trên GUI bằng React Flow hỗ trợ xem, sửa và xuất dữ liệu sơ đồ. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+
+**Tiêu chí nghiệm thu Phase 6**: Sinh được thiết kế có cấu trúc kèm Service Profiles, đối soát được sai lệch giữa thiết kế và hiện trạng thực tế, chỉnh sửa và xuất được topology trên GUI mà không gán nhãn xác minh cho kết nối suy đoán.
+
+### Phase 7 - Configuration Engine
+- [ ] `P07.01` Xây dựng kho Vendor-specific Configuration Templates tách biệt theo từng hãng, model và phiên bản firmware. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P07.02` Xây dựng Configuration Renderer độc lập với Device Driver để sinh cấu hình từ Device Facts, Model, Firmware, Existing Config, Network Blueprint đã đối soát và Driver Capability. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P07.03` Xây dựng bộ kiểm tra Variable Validation, Business Blueprint Validation và gọi `validate_vendor_syntax()` của Driver theo từng vendor. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P07.04` Xây dựng bộ sinh Configuration Diff dễ đọc giữa cấu hình hiện tại với cấu hình đề xuất kèm Configuration Versioning. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P07.05` Xây dựng Preflight Checks và Dependency Checks chặn cấu hình chưa xác định được thiết bị, chưa đối soát hoặc thiếu capability. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P07.06` Tích hợp Configuration Backup trước thay đổi và xây dựng màn hình Configuration Review trên GUI hiển thị Current, Proposed, Diff, Validation Result, Risk và Approval Status. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P07.07` Chạy unit test và mock test chứng minh không nhầm lẫn cú pháp giữa các vendor và không chạm thiết bị thật trong kiểm thử mặc định. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+
+**Tiêu chí nghiệm thu Phase 7**: Sinh đúng cấu hình theo capability và Blueprint đã đối soát, có diff rõ ràng, preflight hoạt động chính xác và pass kiểm thử mà không thực thi lên thiết bị thật.
+
+### Phase 8 - Skill Runner, Workflow & Deployment
+- [ ] `P08.01` Xây dựng **Skill Registry** và **Skill Runner** quản lý manifest chuẩn, phiên bản, kiểm tra schema Pydantic, điều kiện kích hoạt, quyền hạn và gọi điều phối các Shared Network Engines. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P08.02` Xây dựng Persistent Workflow Engine lưu bền vững 8 trạng thái `PENDING`, `RUNNING`, `PAUSED`, `BLOCKED`, `WAITING_APPROVAL`, `FAILED`, `COMPLETED`, `CANCELLED` và khôi phục chính xác sau restart. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P08.03` Triển khai workflow chuẩn cho hai Core Skills dựa trên `docs/WORKFLOW_SPECIFICATION.md`: **Incident Investigation Workflow** 10 giai đoạn và **Network Deployment Workflow** 12 giai đoạn. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P08.04` Xây dựng Dependency Graph quy định thứ tự triển khai động theo từng Project, tự động dừng hoặc chuyển `BLOCKED` các tác vụ phụ thuộc khi có thiết bị lỗi. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P08.05` Triển khai Human Approval & Security Policy L0-L3 gắn chặt Device ID, Configuration Version, Exact Diff, Deployment Plan, Approval Timestamp và tự động vô hiệu hóa approval token nếu cấu hình đổi sau khi duyệt. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P08.06` Xây dựng Deployment Engine hỗ trợ Serial, SSH, NETCONF, RESTCONF và Vendor API thông qua Policy Engine với pre-deployment backup, timeout, retry, idempotency và chặn tuyệt đối lệnh ghi tự sinh. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P08.07` Xây dựng WebSocket live status phát sự kiện theo dõi tiến trình kèm Event ID, Project/Workflow/Task/Device ID, Timestamp, Severity và lọc sạch thông tin nhạy cảm. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P08.08` Xây dựng màn hình Deployment Center và Approval Center trên GUI hỗ trợ Approve, Reject, Request Revision kèm nội dung diff và rủi ro tường minh. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P08.09` Kiểm thử Recovery và Security cho các kịch bản crash giữa chừng, từ chối duyệt, token hết hiệu lực do sửa config và dừng lan truyền lỗi. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+
+**Tiêu chí nghiệm thu Phase 8**: Skill Runner điều phối chạy được cả hai Core Workflow, khôi phục sau restart, không thể triển khai khi thiếu hoặc sai lệch approval, chặn tác vụ phụ thuộc khi gặp lỗi và theo dõi trực tiếp trên GUI.
+
+### Phase 9 - Validation, Recovery & Skills E2E
+- [ ] `P09.01` Xây dựng Validation Engine kiểm thử trạng thái thực tế sau triển khai cho đủ 6 nhóm: Device, VLAN, Routing, Services, Security và End-to-End. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P09.02` Gắn Acceptance Test tương ứng cho từng yêu cầu với 5 trạng thái kết quả `PASS`, `FAIL`, `WARNING`, `NOT_TESTED`, `BLOCKED` và lưu bằng chứng kiểm thử. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P09.03` Xây dựng màn hình Validation Dashboard trên GUI hiển thị chi tiết kết quả và bằng chứng theo từng yêu cầu. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P09.04` Xây dựng Recovery Manager quản lý Pre-change Backup, Configuration Snapshot, Deployment Checkpoint và Failure Recovery. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P09.05` Xây dựng Rollback Eligibility Checker đánh giá model, firmware, cơ chế lưu, truy cập ngoài băng và nguy cơ mất kết nối, tự động dừng và xuất Manual Recovery Guide khi không thể rollback an toàn. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P09.06` Chạy bộ kiểm thử tích hợp Validation - Discovery và Recovery tests cho backup restore, checkpoint lỗi và ngắt kết nối giữa chừng. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P09.07` **MILESTONE-SKILLS-E2E**: Chạy nghiệm thu sớm đầu cuối cho cả 2 Core Skills `incident-investigation` và `network-deployment` trên bộ Đợt 1 Cisco, MikroTik, Fortinet qua mock/simulator từ tiếp nhận yêu cầu, khảo sát, đối soát, lập kế hoạch, phê duyệt, triển khai đến xác minh sau thay đổi. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+
+**Tiêu chí nghiệm thu Phase 9**: Có bằng chứng kiểm thử cho từng yêu cầu, rollback hoặc hướng dẫn khôi phục có kiểm soát và hoàn tất mốc nghiệm thu sớm E2E cho cả 2 Core Skills trên nhóm thiết bị Đợt 1.
+
+### Phase 10 - Documentation Engine
+- [ ] `P10.01` Xây dựng Report Generator tổng hợp đầy đủ 14 hạng mục hồ sơ mạng từ dữ liệu thật của Project, bao gồm cả kết quả từ `incident-investigation` và `network-deployment`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P10.02` Xây dựng trình xuất báo cáo định dạng DOCX và PDF bằng `python-docx` cùng bộ kết xuất PDF phù hợp. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P10.03` Xây dựng trình xuất XLSX và CSV bằng `openpyxl`, bảo đảm bảng Port Mapping phân biệt rõ dữ liệu đã xác minh với dữ liệu suy luận. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P10.04` Xây dựng trình xuất sơ đồ mạng sang PNG/SVG và xuất toàn bộ dữ liệu Project sang JSON. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P10.05` Cài đặt bộ lọc kiểm tra bảo mật ngăn tuyệt đối mật khẩu và PPPoE credentials xuất hiện trong bất kỳ tài liệu đầu ra nào. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P10.06` Xây dựng Documentation Center trên GUI và chạy kiểm thử xuất tệp thực tế kiểm tra toàn vẹn cấu trúc cùng nguồn gốc dữ liệu. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+
+**Tiêu chí nghiệm thu Phase 10**: Xuất thành công đầy đủ các định dạng DOCX, XLSX, PDF, CSV, PNG/SVG và JSON từ dữ liệu Project thật, ghi rõ nguồn gốc dữ liệu và sạch hoàn toàn credentials.
+
+### Phase 11 - Native AI Chat & Skill UI
+- [ ] `P11.01` Xây dựng Model Adapter độc lập với nhà cung cấp AI, hỗ trợ cấu hình nhiều provider, metadata năng lực, timeout, retry và thống kê token/chi phí khi provider cung cấp. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P11.02` Xây dựng Project Context Manager và Tool Registry kết nối AI trực tiếp tới Application Services và Skill Runner với structured output. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P11.03` Xây dựng bộ định tuyến tác vụ tiết kiệm tài nguyên, không gọi LLM cho các tác vụ thuật toán thuần như tính subnet, kiểm tra IP, schema validation hay CRUD cơ bản. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P11.04` Xây dựng **Native AI Chat** trên GUI lưu lịch sử hội thoại gắn với Project, hiểu ngữ cảnh thiết bị, topology, tài liệu, trạng thái workflow và gọi trực tiếp được các Skill. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P11.05` Xây dựng **Skill Management UI** cho phép xem manifest, phạm vi thiết bị, quyền hạn, tiến trình và kết quả từng lần chạy Skill. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P11.06` Áp dụng giới hạn quyền AI, bảo đảm AI không thể vượt qua Policy Engine hoặc tự thực thi lệnh thay đổi thiết bị khi chưa có phê duyệt. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P11.07` Kiểm thử chế độ hoạt động khi AI Provider mất kết nối, xác nhận các tính năng quản lý Project, topology, inventory, cấu hình và lịch sử vẫn chạy bình thường. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+
+**Tiêu chí nghiệm thu Phase 11**: Native AI Chat và Skill Management UI gọi đúng Application Services và Skill Runner theo workflow có duyệt, ứng dụng vẫn vận hành bình thường khi AI Provider ngừng hoạt động.
+
+### Phase 12 - MCP Server & External Integration
+- [ ] `P12.01` Xây dựng `MCP Server` chính thức ở Layer 2 bằng local transport, cung cấp đầy đủ 9 nhóm tool từ `nea_list_projects` đến `nea_submit_learning_candidate` cùng khả năng kích hoạt Skill qua schema chặt chẽ. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P12.02` Cài đặt cơ chế bảo mật MCP từ chối tạo hoặc gọi các tool thực thi lệnh tùy ý, shell tự do hay vượt cổng phê duyệt. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P12.03` Xây dựng `MCP Client Adapter` tách riêng ở Layer 4 cho trường hợp NEA kết nối MCP Server ngoài với cơ chế fallback về driver nội bộ. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P12.04` Chuẩn hóa toàn bộ `REST API` `/api/v1/*` cho 11 nhóm tài nguyên kèm Pydantic schema, authentication, authorization, rate limiting, audit logging và OpenAPI docs trong `docs/API.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P12.05` Hoàn thiện `WebSocket API` chuẩn hóa cho hệ thống bên ngoài theo dõi sự kiện workflow thời gian thực. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P12.06` Xây dựng `Python SDK` gọi thống nhất Application Services/API của Core Engine kèm ví dụ sử dụng. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P12.07` Soạn `docs/MCP_INTEGRATION.md` hướng dẫn cấu hình riêng cho từng client gồm Antigravity, Claude Code, Codex và AI-Village cùng hướng dẫn xử lý sự cố. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P12.08` Chạy kiểm thử gọi thực tế từ một MCP Client độc lập với GUI để xác minh tool discovery, gọi Skill qua MCP, read-only calls, planning calls và từ chối bypass approval. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+
+**Tiêu chí nghiệm thu Phase 12**: MCP Server hoạt động độc lập với GUI, phân biệt rạch ròi với MCP Client Adapter, REST API và MCP dùng chung Application Services và giữ nguyên Approval Engine khi gọi từ AI ngoài.
+
+### Phase 13 - Learning & Knowledge Engine
+- [ ] `P13.01` Xây dựng Knowledge Store và Knowledge Evidence lưu trữ recipes, kiến thức theo hãng, giới hạn model/firmware, lỗi thường gặp, ca xử lý sự cố và human corrections. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P13.02` Gắn chỉ mục tri thức theo từng Skill gồm `incident-investigation`, `network-deployment`, vendor, model, firmware và loại tác vụ. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P13.03` Xây dựng bộ truy xuất tri thức có kiểm chứng phục vụ Adaptive Investigation và Configuration Preparation. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P13.04` Cài đặt quy trình thăng cấp tri thức có kiểm chứng qua 4 trạng thái `EXPERIMENTAL`, `OBSERVED`, `VERIFIED`, `DEPRECATED`, ngăn tự động biến lần triển khai lỗi thành tri thức chính thức. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P13.05` Cài đặt cơ chế phát hiện và đánh dấu stale khi tri thức không còn phù hợp với phiên bản firmware hoặc phiên bản Skill mới. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P13.06` Cài đặt bộ lọc ngăn dữ liệu nhạy cảm của Project riêng biệt đi vào Knowledge Base dùng chung. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P13.07` Xây dựng Learning & Knowledge Center trên GUI và chạy regression test cho luồng thăng cấp tri thức theo từng Skill. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+
+**Tiêu chí nghiệm thu Phase 13**: Lưu và truy xuất chính xác tri thức theo Skill, thiết bị và firmware, chỉ nâng cấp lên `VERIFIED` sau kiểm chứng hồi quy và phát hiện được tri thức lỗi thời.
+
+### Phase 14 - End-to-End Hardening & Packaging
+- [ ] `P14.01` Chạy toàn bộ bộ kiểm thử hồi quy, lint, type checking và kiểm tra database migration trên toàn dự án. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P14.02` Chạy Security Audit kiểm tra đủ 11 nguy cơ: rò rỉ credentials, triển khai trái phép, bypass approval, token lỗi/hết hạn, cách ly project, path traversal, auth API, quyền MCP, lọc log và rò rỉ khi xuất file. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P14.03` Chạy Recovery Audit kiểm tra đủ 8 tình huống khôi phục sau khởi động lại, lỗi DB, gián đoạn triển khai và mất kết nối. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P14.04` Kiểm tra tối ưu hiệu năng và tài nguyên trên máy local: giới hạn concurrency, connection pool, caching, background task, cancellation, retry có trần và chống lặp vô hạn. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P14.05` Đóng gói ứng dụng Desktop độc lập và bộ cài đặt cho Windows. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P14.06` Hoàn thiện `docs/WINDOWS_INSTALLATION.md`, `docs/USER_GUIDE.md` và `docs/KNOWN_LIMITATIONS.md`. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [ ] `P14.07` Thực thi hoàn chỉnh End-to-End Acceptance Scenario từ Stage A đến Stage J trên mock hoặc simulator và lập báo cáo nghiệm thu cuối cùng. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+
+**Tiêu chí nghiệm thu Phase 14**: Build đóng gói Windows chạy ổn định, toàn bộ GUI, Native Chat, Skill, MCP, REST API, Security tests, Recovery tests và kịch bản Stage A đến Stage J đều đạt kèm tài liệu sử dụng đầy đủ.
 
 ---
 
-## 4. Ma trận nghiệm thu thiết bị
+## 5. Nhóm Nghiệm thu Tích hợp Xuyên suốt - 6 Tiêu chí bắt buộc
 
-| Hãng | Đợt | Model / OS đã kiểm chứng | UNIT_VERIFIED | OFFLINE_INTEGRATION_VERIFIED | PHYSICAL_DEVICE_VERIFIED | Ghi chú năng lực |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Cisco | Đợt 1 | Chưa kiểm chứng | PENDING | PENDING | PENDING | Thiết bị chuẩn Core/Dist/Access |
-| MikroTik | Đợt 1 | Chưa kiểm chứng | PENDING | PENDING | PENDING | Trọng tâm WAN và PPPoE Client |
-| Fortinet | Đợt 1 | Chưa kiểm chứng | PENDING | PENDING | PENDING | Trọng tâm Firewall và NAT |
-| TP-Link | Đợt 2 | Chưa kiểm chứng | PENDING | PENDING | PENDING | - |
-| Juniper | Đợt 2 | Chưa kiểm chứng | PENDING | PENDING | PENDING | - |
-| Huawei | Đợt 2 | Chưa kiểm chứng | PENDING | PENDING | PENDING | - |
-| Ruijie | Đợt 2 | Chưa kiểm chứng | PENDING | PENDING | PENDING | - |
-| Aruba | Đợt 2 | Chưa kiểm chứng | PENDING | PENDING | PENDING | - |
-| Generic SDK | Mở rộng | Chưa kiểm chứng | PENDING | PENDING | PENDING | Chuẩn mở rộng hãng mới |
+Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích hợp xuyên suốt khi chứng minh đồng thời cả sáu tiêu chí sau:
+- [ ] `INT-GATE-01` `MCP Server` khởi chạy và phục vụ tool độc lập với GUI.
+- [ ] `INT-GATE-02` `REST API`, `WebSocket`, `Python SDK`, `MCP Server` và GUI dùng chung duy nhất một tầng `Application Services`.
+- [ ] `INT-GATE-03` `Native AI Chat` trên GUI gọi và theo dõi được cả hai Skill `incident-investigation` và `network-deployment`.
+- [ ] `INT-GATE-04` External AI Client như Antigravity, Claude Code, Codex hoặc AI-Village gọi được Skill của NEA thông qua `MCP Server`.
+- [ ] `INT-GATE-05` `Approval Engine` vẫn bắt buộc kiểm duyệt nguyên vẹn khi lệnh thay đổi phát sinh từ `MCP Server` hoặc `Native AI Chat`.
+- [ ] `INT-GATE-06` `Workflow Engine` khôi phục chính xác trạng thái và checkpoint sau khi đóng đột ngột hoặc khởi động lại ứng dụng.
 
 ---
 
-## 5. Checklist 14 nhóm kiểm thử bắt buộc toàn hệ thống
+## 6. Theo dõi 14 Module chính và Bộ Tài liệu bắt buộc
 
-Mỗi lần nâng cấp phiên bản đều phải xác minh đầy đủ các nhóm bài kiểm thử dưới đây:
+### Bảng theo dõi 14 Module chính
 
-- [ ] `TEST.01` Unit test riêng cho từng driver hãng theo hợp đồng 12 phương thức.
-- [ ] `TEST.02` Giả lập kết nối qua mock Serial và mock SSH.
-- [ ] `TEST.03` Kịch bản đứt kết nối ngay giữa lúc đang thực thi cấu hình.
-- [ ] `TEST.04` Kịch bản thiết bị treo hoặc không phản hồi lệnh.
-- [ ] `TEST.05` Phát hiện và chặn cấu hình sai cú pháp hoặc sai tham số trước khi đẩy xuống thiết bị.
-- [ ] `TEST.06` Kiểm thử quy trình sao lưu và khôi phục cấu hình.
-- [ ] `TEST.07` Kiểm thử cơ chế rollback có kiểm soát trên nền tảng được hỗ trợ.
-- [ ] `TEST.08` Triển khai tuần tự và song song có kiểm soát trên nhiều thiết bị cùng lúc.
-- [ ] `TEST.09` Xử lý trường hợp người vận hành nhấn Reject tại cổng phê duyệt.
-- [ ] `TEST.10` Vô hiệu hóa bản phê duyệt cũ và yêu cầu duyệt lại khi cấu hình thay đổi sau thời điểm duyệt.
-- [ ] `TEST.11` Xử lý dữ liệu Port Mapping bị thiếu thông tin hoặc thiếu nguồn xác minh mà không tự suy diễn sai.
-- [ ] `TEST.12` Kiểm tra rà soát log, session transcript và hồ sơ xuất ra để bảo đảm không lộ mật khẩu hay PPPoE credentials.
-- [ ] `TEST.13` Khôi phục chính xác trạng thái workflow sau khi ứng dụng đóng đột ngột hoặc khởi động lại.
-- [ ] `TEST.14` Xác nhận khi một thiết bị bị lỗi, các thiết bị phụ thuộc phía sau lập tức dừng và không tiếp tục nhận cấu hình.
+| Mã Module | Tên Module | Tầng kiến trúc | Phase chính | Nhãn nghiệm thu | Ghi chú |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| MODULE 01 | Network Project Manager | Layer 3 | Phase 1 | `NOT_IMPLEMENTED` | Quản lý vòng đời và cách ly dữ liệu Project |
+| MODULE 02 | Requirement Parser | Layer 3 | Phase 5 | `NOT_IMPLEMENTED` | Đọc file đa định dạng, bắt mâu thuẫn và thông tin thiếu |
+| MODULE 03 | Device Discovery & Adaptive Investigation | Layer 3 & 4 | Phase 2, 4 | `NOT_IMPLEMENTED` | Multi-hop 3 trạng thái và vòng lặp giả thuyết theo bằng chứng |
+| MODULE 04 | Device Driver Registry | Layer 4 | Phase 3 | `NOT_IMPLEMENTED` | Hợp đồng driver sạch và Capability Registry |
+| MODULE 05 | Network Planner & Service Profiles | Layer 3 | Phase 6 | `NOT_IMPLEMENTED` | IPAM, VLAN, Routing, Policy, WAN/PPPoE, Camera/NVR |
+| MODULE 06 | Topology & Reconciliation Engine | Layer 3 | Phase 6 | `NOT_IMPLEMENTED` | Expected/Discovered/Verified Topology, Reconciliation, Port Mapping |
+| MODULE 07 | Workflow Engine & Skill Runner | Layer 3 | Phase 1, 8 | `NOT_IMPLEMENTED` | State machine 8 trạng thái, Skill Registry và Dependency Graph |
+| MODULE 08 | Configuration Engine | Layer 3 | Phase 7 | `NOT_IMPLEMENTED` | Template theo vendor, renderer, diff, Blueprint validation |
+| MODULE 09 | Deployment Engine | Layer 3 & 4 | Phase 8 | `NOT_IMPLEMENTED` | Thực thi theo dependency qua Policy Engine |
+| MODULE 10 | Human Approval & Security Policy | Layer 3 & 5 | Phase 0, 8 | `NOT_IMPLEMENTED` | Phân cấp duyệt L0-L3, Credential Vault, Authorization |
+| MODULE 11 | Validation Engine | Layer 3 | Phase 9 | `NOT_IMPLEMENTED` | Kiểm thử 6 nhóm sau triển khai và lưu bằng chứng |
+| MODULE 12 | Recovery & Rollback Manager | Layer 3 | Phase 9 | `NOT_IMPLEMENTED` | Backup, Checkpoint, Rollback Eligibility và Manual Guide |
+| MODULE 13 | Documentation Engine | Layer 3 | Phase 10 | `NOT_IMPLEMENTED` | Xuất DOCX, XLSX, PDF, CSV, PNG/SVG, JSON |
+| MODULE 14 | Learning & Knowledge Engine | Layer 3 & 5 | Phase 13 | `NOT_IMPLEMENTED` | Kho tri thức theo Skill/thiết bị và phát hiện lỗi thời |
+
+### Bảng theo dõi 16 Tài liệu bắt buộc
+
+| STT | Tệp tài liệu | Trạng thái | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| 1 | `README.md` | Đã đồng bộ | Thống nhất kiến trúc 5 tầng, tách 6 vai trò và 2 Core Skills |
+| 2 | `docs/PROGRESS.md` | Đã đồng bộ | Đồng bộ lộ trình Phase 0 đến Phase 14, Skill và mốc E2E |
+| 3 | `docs/ARCHITECTURE.md` | Đã đồng bộ | Đặc tả chuẩn 5 tầng, Adaptive Investigation, Discovery 3 trạng thái, Reconciliation |
+| 4 | `docs/SKILL_SPECIFICATION.md` | Đã đồng bộ | Đặc tả Manifest Skill và 2 Core Skills khởi đầu |
+| 5 | `docs/WORKFLOW_SPECIFICATION.md` | Đã đồng bộ | Máy trạng thái 8 trạng thái và luồng 10/12 giai đoạn |
+| 6 | `docs/MODULES.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 0 |
+| 7 | `docs/DATABASE_SCHEMA.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 0 |
+| 8 | `docs/SECURITY.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 0 |
+| 9 | `docs/DRIVER_SDK.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 3 |
+| 10 | `docs/API.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 12 |
+| 11 | `docs/MCP_INTEGRATION.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 12 |
+| 12 | `docs/WINDOWS_INSTALLATION.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 14 |
+| 13 | `docs/USER_GUIDE.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 14 |
+| 14 | `docs/TESTING.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 0 |
+| 15 | `docs/ROADMAP.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 0 |
+| 16 | `docs/KNOWN_LIMITATIONS.md` | `NOT_IMPLEMENTED` | Khởi tạo trong Phase 14 và cập nhật xuyên suốt |
 
 ---
 
-## 6. Nhật ký nghiệm thu và cảnh báo kỹ thuật
+## 7. Ma trận nghiệm thu thiết bị
+
+| Hãng | Ưu tiên | Model / Firmware | IMPLEMENTED | UNIT_VERIFIED | OFFLINE_INTEGRATION_VERIFIED | SIMULATOR_VERIFIED | PHYSICAL_DEVICE_VERIFIED | Ghi chú năng lực |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Cisco | Đợt 1 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | Thiết bị chuẩn cho Core, Distribution, Access và Router |
+| MikroTik | Đợt 1 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | RouterOS, tập trung WAN và PPPoE Client |
+| Fortinet | Đợt 1 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | FortiGate Firewall, security zone, policy và NAT |
+| TP-Link | Đợt 2 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | Triển khai theo từng model và capability được kiểm chứng |
+| Juniper | Đợt 2 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | Triển khai theo cơ chế commit và routing thực tế |
+| Huawei | Đợt 2 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | Triển khai theo CLI VRP từng dòng thiết bị |
+| Ruijie | Đợt 2 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | Triển khai theo phân tầng và LLDP thực tế |
+| Aruba | Đợt 2 | Chưa kiểm chứng | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | Triển khai cho Switch và Wireless theo model hỗ trợ |
+| Generic Driver SDK | Nền tảng | Hợp đồng sạch tách Config Engine | `PENDING` | `PENDING` | `PENDING` | `PENDING` | - | Chuẩn mở rộng cho các hãng khác |
+
+---
+
+## 8. Kịch bản nghiệm thu End-to-End và 8 Nhóm kiểm thử bắt buộc
+
+### Kịch bản chấp nhận cuối cùng từ Stage A đến Stage J
+- [ ] `STAGE-A` **Import**: Đọc inventory, requirements, VLAN/firewall specs, phát hiện thông tin thiếu và tạo Project Blueprint.
+- [ ] `STAGE-B` **Discovery**: Kết nối thiết bị được cấp quyền, thu thập facts, interface, VLAN, neighbor đa tầng với 3 trạng thái và lưu kết quả.
+- [ ] `STAGE-C` **Planning**: Xây dựng IP Plan, VLAN Plan, Physical Topology, Logical Topology, Firewall Policy, Service Profiles và WAN/PPPoE Plan.
+- [ ] `STAGE-D` **Review & Reconcile**: Hiển thị kế hoạch, đối soát `Expected State` với `Discovered State`, bắt mâu thuẫn, cho người dùng chỉnh sửa và xác nhận thông số bắt buộc.
+- [ ] `STAGE-E` **Configuration**: Sinh cấu hình theo vendor qua Configuration Engine, kiểm tra capability, tạo diff, chạy preflight validation và lập deployment plan.
+- [ ] `STAGE-F` **Approval**: Hiển thị chính xác thay đổi, thiết bị ảnh hưởng, rủi ro và chờ con người phê duyệt L1/L2/L3.
+- [ ] `STAGE-G` **Deployment**: Sao lưu trước thay đổi, thực thi theo dependency graph, theo dõi tiến trình và dừng an toàn khi có lỗi.
+- [ ] `STAGE-H` **Validation**: Kiểm tra VLAN, routing, DHCP, PPPoE, NAT, Internet và policy kèm lưu bằng chứng.
+- [ ] `STAGE-I` **Documentation**: Xuất topology, port mapping, IP plan, VLAN table, deployment report và validation report.
+- [ ] `STAGE-J` **Learning**: Thu thập kết quả theo Skill và thiết bị, tạo learning candidate, kiểm chứng evidence và chỉ promote khi đạt điều kiện.
+
+### 8 Nhóm kiểm thử bắt buộc toàn hệ thống
+- [ ] `TEST-UNIT`: Kiểm thử đơn vị cho Requirement Parser, IP Calculator, VLAN Planner, Policy Engine, Driver Registry, Config Renderer, Reconciliation Engine, Adaptive Investigation, Workflow State Machine, Approval Validation, Credential Redaction, Database Repository và API Schema.
+- [ ] `TEST-INTEGRATION`: Kiểm thử liên kết API - Application Services, GUI - API, MCP Server - Application Services, Skill Runner - Workflow - Database, Configuration - Driver, Deployment - Approval và Validation - Discovery.
+- [ ] `TEST-MOCK`: Giả lập theo từng vendor cho kết nối thành công, sai xác thực, timeout, lệnh không hỗ trợ, cấu hình lỗi, triển khai dở dang, rớt kết nối, reconnect và validation fail.
+- [ ] `TEST-SIMULATOR`: Kiểm thử quy trình, routing, VLAN, connectivity, 2 Core Skills và policy trên GNS3 hoặc EVE-NG trước thiết bị thật.
+- [ ] `TEST-PHYSICAL`: Kiểm thử thiết bị thật chỉ khi có phần cứng và được người dùng cho phép, ghi đủ vendor, model, firmware, connection type, tested capabilities, test cases và bằng chứng.
+- [ ] `TEST-SECURITY`: Kiểm thử rò rỉ credentials, triển khai trái phép, bypass approval, token lỗi hoặc hết hiệu lực do đổi config, cách ly project, path traversal, API auth, giới hạn quyền MCP, log redaction và xuất tài liệu nhạy cảm.
+- [ ] `TEST-RECOVERY`: Kiểm thử app restart, database recovery, workflow resume, interrupted deployment, mất kết nối, partial deployment, backup restore và checkpoint lỗi.
+- [ ] `TEST-REGRESSION`: Chạy đầy đủ test module bị ảnh hưởng, integration tests liên quan, build, type checking, lint và kiểm tra database migration sau mọi thay đổi.
+
+---
+
+## 9. Nhật ký nghiệm thu và Cảnh báo kỹ thuật
 
 ### Nhật ký Commit và Bằng chứng
 
-| Ngày | Mã hạng mục | Cấp nghiệm thu | Tóm tắt bằng chứng kiểm thử | Commit |
+| Ngày | Mã hạng mục | Nhãn nghiệm thu | Tóm tắt bằng chứng kiểm thử | Commit |
 | :--- | :--- | :--- | :--- | :--- |
-| 2026-12-06 | INIT.01 | - | Khởi tạo `.gitignore`, `README.md` và `docs/PROGRESS.md` theo đúng đề án NEA | Chờ push |
+| 2026-12-06 | `INIT.01` | `-` | Khởi tạo `.gitignore`, `README.md` và `docs/PROGRESS.md`, push lên `PHtai16/Network_agent` | `4c3c66f` |
+| 2026-12-06 | `INIT.02` | `-` | Chốt và đồng bộ 5 tài liệu nền: `README.md`, `docs/PROGRESS.md`, `docs/ARCHITECTURE.md`, `docs/SKILL_SPECIFICATION.md`, `docs/WORKFLOW_SPECIFICATION.md` tích hợp 7 nâng cấp kiến trúc và mốc `MILESTONE-SKILLS-E2E` | Đồng bộ trên main |
 
 ### Cảnh báo kỹ thuật và Blockers đang mở
 
-- Chưa phát sinh blocker. Khi có phần cứng thật hoặc môi trường lab GNS3/EVE-NG được gắn vào kiểm thử, thông tin model và firmware cụ thể sẽ được cập nhật vào mục Ma trận nghiệm thu thiết bị.
+- **Môi trường phần cứng**: Chưa gắn thiết bị vật lý hoặc simulator GNS3/EVE-NG; mọi driver, Skill và kịch bản mạng khi triển khai ban đầu chỉ được phép gắn tối đa nhãn `UNIT_VERIFIED`, `OFFLINE_INTEGRATION_VERIFIED` hoặc `SIMULATOR_VERIFIED` cho tới khi có kiểm chứng trên phần cứng thật.
+- **Ưu tiên thực thi tiếp theo**: Bắt đầu triển khai Phase 0 và ưu tiên kiểm chứng sớm hai Skill `incident-investigation` và `network-deployment` theo lộ trình tới mốc `MILESTONE-SKILLS-E2E`.
