@@ -45,7 +45,7 @@ def test_all_eight_vendor_packs_schema_safety_and_wave1_syntax(tmp_path: Path) -
     redactor = SecretRedactor()
     loader = VendorDocLoader(Path("configs/vendor_docs"), redactor=redactor)
     count = loader.load_all()
-    assert count == 8
+    assert count == 10
 
     summaries = loader.list_vendors()
     assert tuple(s.vendor for s in summaries) == CANONICAL_VENDOR_ORDER
@@ -53,7 +53,7 @@ def test_all_eight_vendor_packs_schema_safety_and_wave1_syntax(tmp_path: Path) -
     wave1 = {s.vendor: s for s in summaries if s.wave == 1}
     wave2 = {s.vendor: s for s in summaries if s.wave == 2}
     assert set(wave1) == {"cisco", "mikrotik", "fortinet"}
-    assert set(wave2) == {"juniper", "huawei", "aruba", "tp-link", "ruijie"}
+    assert set(wave2) == {"juniper", "huawei", "aruba", "tp-link", "ruijie", "h3c", "peplink"}
     assert all(s.driver_status == "NOT_IMPLEMENTED" for s in wave2.values())
 
     container_like_dr, _ = build_default_registries()
@@ -176,7 +176,7 @@ def test_sequential_ingestion_idempotency_and_direct_agent_wiring(
         )
 
         # 2. Wave 2 capabilities remain NOT_IMPLEMENTED and blocked from live Config push
-        for wave2_vendor in ("juniper", "huawei", "aruba", "tp-link", "ruijie"):
+        for wave2_vendor in ("juniper", "huawei", "aruba", "tp-link", "ruijie", "h3c", "peplink"):
             profile = container.capability_registry.resolve(wave2_vendor)
             assert profile.verification_status == VerificationStatus.NOT_IMPLEMENTED
 
@@ -266,7 +266,7 @@ def test_sequential_ingestion_idempotency_and_direct_agent_wiring(
             }
         )
         assert mcp_list is not None
-        assert len(mcp_list["result"]["structuredContent"]["vendors"]) == 8
+        assert len(mcp_list["result"]["structuredContent"]["vendors"]) == 10
 
         mcp_ref = mcp.handle_request(
             {
@@ -289,7 +289,7 @@ def test_sequential_ingestion_idempotency_and_direct_agent_wiring(
         with TestClient(app) as client:
             sdk = NEAClient(base_url="http://testserver", client=client)
             sdk_list = sdk.list_vendor_docs()
-            assert len(sdk_list) == 8
+            assert len(sdk_list) == 10
 
             junos_pack = sdk.get_vendor_doc("junos")
             assert junos_pack["vendor"] == "juniper"

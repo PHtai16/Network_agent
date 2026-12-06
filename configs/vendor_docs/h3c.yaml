@@ -1,0 +1,286 @@
+vendor: h3c
+display_name: H3C Comware V7 & V9 (Switches / MSR Routers)
+wave: 2
+driver_status: NOT_IMPLEMENTED
+os_families:
+  - H3C Comware V7
+  - H3C Comware V9
+commit_model: >-
+  Comware V7/V9 executes CLI commands immediately inside system-view and saves running
+  configuration to flash via 'save' or 'save force'. Automatic checkpoints and live diff replace
+  are supported when 'archive configuration' is enabled.
+save_commands:
+  - save
+  - save force
+safe_rollback_mechanism: >-
+  Use 'archive configuration' with 'configuration replace file flash:/archive/<file>.cfg' for live
+  rollback without reboot, or arm 'scheduler reboot delay <minutes>' before remote management edits
+  and cancel with 'undo scheduler reboot' after verification.
+management_lockout_warnings:
+  - "COMWARE V7 RBAC CAVEAT: Local management accounts require 'local-user <ADMIN_USER> class manage' and 'authorization-attribute user-role network-admin' instead of legacy Comware V5 privilege levels."
+  - "TRUNK SYNTAX DIFFERENCE: H3C Comware uses 'port trunk permit vlan <ids>', NOT Huawei 'port trunk allow-pass vlan'."
+  - "LINK AGGREGATION NAMING: H3C uses 'interface bridge-aggregation <id>' with 'port link-aggregation group <id>', NOT Huawei 'Eth-Trunk' or Cisco 'Port-channel'."
+unresolved_caveats:
+  - Containerized Comware V9 releases and specific MSR/switch hardware series may differ in minor NETCONF/programmability extensions.
+topics:
+  - topic_id: commit_rollback
+    title: Comware V7/V9 Save Semantics, Archive & Safe Rollback
+    category: commit_rollback
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: H3C Comware V7/V9
+    firmware_scope: Comware V7 / V9
+    summary: >-
+      Configure flash configuration archiving, create pre-change checkpoints, arm a delayed reboot
+      safety net for remote changes, and persist verified running state with 'save force'.
+    cli_template: |
+      screen-length disable
+      system-view
+      archive configuration location flash:/archive/
+      archive configuration interval 60
+      archive configuration max 10
+      scheduler reboot delay 10
+      quit
+      archive configuration
+      save force
+    verification_commands:
+      - display version
+      - display current-configuration
+    rollback_commands:
+      - configuration replace file flash:/archive/baseline.cfg
+      - undo scheduler reboot
+    warnings:
+      - Always verify SSH/management reachability before running 'save force' or cancelling 'scheduler reboot'.
+    citations:
+      - title: H3C Technical Documents Resource Center - Comware V7/V9 Fundamentals
+        url: https://www.h3c.com/en/Support/Resource_Center/Technical_Documents
+
+  - topic_id: vlan_l2
+    title: Comware VLANs, Trunk Permit Lists & Vlan-interface SVI
+    category: vlan_l2
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: H3C Comware V7/V9
+    firmware_scope: Comware V7 / V9
+    summary: >-
+      Create Layer 2 VLANs, configure trunk permit lists, and assign Layer 3 gateway IPs on
+      Vlan-interface SVIs.
+    cli_template: |
+      system-view
+      vlan 10
+       name MGMT
+      vlan 20
+       name CAMERA
+      quit
+      interface gigabitethernet 1/0/1
+       port link-type trunk
+       port trunk permit vlan 10 20
+      quit
+      interface vlan-interface 10
+       ip address 192.168.10.1 255.255.255.0
+      quit
+    verification_commands:
+      - display vlan
+      - display interface brief
+    rollback_commands:
+      - undo interface vlan-interface 10
+      - undo vlan 20
+    warnings:
+      - Confirm management VLAN stays permitted on uplink trunks before removing default VLAN 1 permissions.
+    citations:
+      - title: H3C Comware V7 LAN Switching Command Reference
+        url: https://www.h3c.com/en/Support/Resource_Center/Technical_Documents
+
+  - topic_id: link_aggregation
+    title: H3C Bridge-Aggregation Dynamic LACP Setup
+    category: link_aggregation
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: H3C Comware V7/V9
+    firmware_scope: Comware V7 / V9
+    summary: >-
+      Create logical Bridge-Aggregation interfaces with dynamic LACP and bind physical member ports.
+    cli_template: |
+      system-view
+      interface bridge-aggregation 1
+       description Link-Agg-To-Core-Switch
+       link-aggregation mode dynamic
+       port link-type trunk
+       port trunk permit vlan 10 20
+      quit
+      interface range gigabitethernet 1/0/1 to gigabitethernet 1/0/2
+       port link-aggregation group 1
+      quit
+    verification_commands:
+      - display link-aggregation summary
+      - display interface bridge-aggregation 1
+    rollback_commands:
+      - undo interface bridge-aggregation 1
+    warnings:
+      - Ensure LACP mode and allowed VLANs match on both ends before migrating the active uplink.
+    citations:
+      - title: H3C Comware V7 Link Aggregation Configuration Guide
+        url: https://www.h3c.com/en/Support/Resource_Center/Technical_Documents
+
+  - topic_id: stp_poe
+    title: Comware STP BPDU Protection & Port PoE Enablement
+    category: stp_poe
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: H3C Comware V7/V9
+    firmware_scope: Comware V7 / V9
+    summary: >-
+      Enable global BPDU protection for edge ports and turn on PoE power delivery for IP cameras and APs.
+    cli_template: |
+      system-view
+      stp bpdu-protection
+      interface gigabitethernet 1/0/5
+       port link-type access
+       port access vlan 20
+       poe enable
+      quit
+    verification_commands:
+      - display stp brief
+      - display poe interface gigabitethernet 1/0/5
+    rollback_commands:
+      - undo stp bpdu-protection
+    warnings:
+      - Check total PoE power budget before enabling high-wattage PTZ cameras across access switches.
+    citations:
+      - title: H3C Comware V7 PoE and STP Configuration Reference
+        url: https://www.h3c.com/en/Support/Resource_Center/Technical_Documents
+
+  - topic_id: dhcp_routing
+    title: Comware Global DHCP Pool & OSPF Process Setup
+    category: dhcp_routing
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: H3C Comware V7/V9
+    firmware_scope: Comware V7 / V9
+    summary: >-
+      Enable the built-in DHCP server pool and advertise internal subnets via OSPF area 0.
+    cli_template: |
+      system-view
+      dhcp enable
+      dhcp server ip-pool vlan10
+       network 192.168.10.0 mask 24
+       gateway-list 192.168.10.1
+      quit
+      ospf 1 router-id 1.1.1.1
+       area 0
+        network 10.0.0.0 0.255.255.255
+      quit
+    verification_commands:
+      - display dhcp server ip-in-use
+      - display ip routing-table
+    rollback_commands:
+      - undo ospf 1
+      - undo dhcp server ip-pool vlan10
+    warnings:
+      - Verify OSPF area 0 network wildcards carefully to avoid advertising external WAN subnets unintentionally.
+    citations:
+      - title: H3C Comware V7 IP Services and OSPF Configuration Guide
+        url: https://www.h3c.com/en/Support/Resource_Center/Technical_Documents
+
+  - topic_id: nat_outbound
+    title: Comware Basic ACL & Outbound Source NAT
+    category: wan_nat
+    skill_ids:
+      - network-deployment
+    os_family: H3C Comware V7/V9 MSR
+    firmware_scope: Comware V7 / V9
+    summary: >-
+      Define a basic ACL for internal subnets and apply outbound NAT with an address pool on WAN interfaces.
+    cli_template: |
+      system-view
+      nat address-group 0
+       address 203.0.113.2 203.0.113.3
+      quit
+      acl basic 2000
+       rule permit source 192.168.1.0 0.0.0.255
+      quit
+      interface gigabitethernet 0/0/1
+       nat outbound 2000 address-group 0
+      quit
+    verification_commands:
+      - display nat outbound
+      - display acl 2000
+    rollback_commands:
+      - undo nat outbound 2000
+    warnings:
+      - Restrict basic ACL source prefixes strictly to trusted internal LAN subnets.
+    citations:
+      - title: H3C Comware V7 NAT Configuration Guide
+        url: https://www.h3c.com/en/Support/Resource_Center/Technical_Documents
+
+  - topic_id: ssh_hardening
+    title: Comware V7/V9 SSH Server, Scheme VTY & Manage User RBAC
+    category: security_ssh
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: H3C Comware V7/V9
+    firmware_scope: Comware V7 / V9
+    summary: >-
+      Generate RSA host keys, restrict VTY lines to SSH with AAA scheme authentication, and create a
+      manage-class admin user with network-admin role.
+    cli_template: |
+      system-view
+      public-key local create rsa
+      ssh server enable
+      user-interface vty 0 4
+       authentication-mode scheme
+       protocol inbound ssh
+      quit
+      local-user <ADMIN_USER> class manage
+       password hash <VAULT_PASSWORD_HASH>
+       service-type ssh
+       authorization-attribute user-role network-admin
+      quit
+    verification_commands:
+      - display ssh server status
+      - display local-user
+    rollback_commands:
+      - undo protocol inbound ssh
+    warnings:
+      - Always verify the new 'class manage' SSH account in a second session before terminating Telnet or existing VTY sessions.
+    citations:
+      - title: H3C Comware V7 Security and SSH Login Configuration Guide
+        url: https://www.h3c.com/en/Support/Resource_Center/Technical_Documents
+
+  - topic_id: triage_display
+    title: Comware V7/V9 Read-Only Diagnostics & LLDP Triage
+    category: triage
+    skill_ids:
+      - incident-investigation
+    os_family: H3C Comware V7/V9
+    firmware_scope: Comware V7 / V9
+    summary: >-
+      Disable session pagination and inspect system identity, LLDP neighbors, Bridge-Aggregation state,
+      ARP, MAC table, routing table, and logs safely.
+    cli_template: |
+      screen-length disable
+      display version
+      display lldp local-information
+      display lldp neighbor-information
+      display link-aggregation summary
+      display interface brief
+      display vlan
+      display ip routing-table
+      display arp
+      display mac-address
+      display logbuffer
+    verification_commands:
+      - display interface brief
+    rollback_commands:
+      - undo screen-length disable
+    warnings:
+      - Avoid running 'reset counters' or 'undo' commands during read-only incident triage.
+    citations:
+      - title: H3C Comware V7 Fundamentals and Diagnostics Reference
+        url: https://www.h3c.com/en/Support/Resource_Center/Technical_Documents

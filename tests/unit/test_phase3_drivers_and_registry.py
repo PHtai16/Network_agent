@@ -145,6 +145,8 @@ def test_driver_sdk_clean_boundary_and_vendor_identification() -> None:
     assert identify_vendor_from_output("ArubaOS-CX Switch").vendor == "aruba"
     assert identify_vendor_from_output("Ruijie RGOS 11.4").vendor == "ruijie"
     assert identify_vendor_from_output("TP-Link Omada JetStream").vendor == "tp-link"
+    assert identify_vendor_from_output("H3C Comware Software V7").vendor == "h3c"
+    assert identify_vendor_from_output("Peplink Balance 310X Firmware 8.4").vendor == "peplink"
     assert identify_vendor_from_output("").vendor == "unknown"
 
 
@@ -158,7 +160,7 @@ def test_wave1_drivers_parse_and_validate_cross_vendor_syntax(
     container.startup()
     try:
         # Wave 2 vendors remain NOT_IMPLEMENTED and raise NotFoundError on get_driver
-        for w2_vendor in ("tp-link", "juniper", "huawei", "ruijie", "aruba"):
+        for w2_vendor in ("tp-link", "juniper", "huawei", "ruijie", "aruba", "h3c", "peplink"):
             prof = container.capability_registry.resolve(w2_vendor)
             assert prof.verification_status == VerificationStatus.NOT_IMPLEMENTED
             assert container.driver_registry.has_driver(w2_vendor) is False

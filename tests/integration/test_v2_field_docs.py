@@ -24,7 +24,7 @@ def test_nine_vendor_handbooks_index_safety_and_focused_search(tmp_path: Path) -
         notes_dir=tmp_path / "notes",
     )
     entries = store.list_handbooks()
-    assert len(entries) == 9
+    assert len(entries) == 11
 
     by_id = {e.id: e for e in entries}
     assert set(by_id) == {
@@ -37,6 +37,8 @@ def test_nine_vendor_handbooks_index_safety_and_focused_search(tmp_path: Path) -
         "aruba-cx-s",
         "ruijie-rgos",
         "tplink-omada-jetstream",
+        "h3c-comware",
+        "peplink-firmware8",
     }
     for wave2_id in (
         "juniper-junos",
@@ -44,6 +46,8 @@ def test_nine_vendor_handbooks_index_safety_and_focused_search(tmp_path: Path) -
         "aruba-cx-s",
         "ruijie-rgos",
         "tplink-omada-jetstream",
+        "h3c-comware",
+        "peplink-firmware8",
     ):
         assert by_id[wave2_id].wave == 2
         assert by_id[wave2_id].driver_status == "NOT_IMPLEMENTED"
@@ -70,6 +74,12 @@ def test_nine_vendor_handbooks_index_safety_and_focused_search(tmp_path: Path) -
 
     rj_hits = store.search(vendor="ruijie", query="poe powersupply", limit=3)
     assert any("show poe powersupply" in h.snippet for h in rj_hits)
+
+    h3c_hits = store.search(vendor="h3c", query="bridge-aggregation", limit=3)
+    assert any("bridge-aggregation" in h.snippet for h in h3c_hits)
+
+    pep_hits = store.search(vendor="peplink", query="8822 pepvpn", limit=3)
+    assert any("8822" in h.snippet for h in pep_hits)
 
 
 def test_save_field_note_sanitizes_secrets_and_indexes_experimental_kb(

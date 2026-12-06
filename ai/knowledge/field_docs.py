@@ -208,6 +208,8 @@ class FieldDocStore:
         """Sanitize and persist a personal troubleshooting field note to ``my-notes``."""
         if not title.strip() or not symptom.strip() or not root_cause.strip():
             raise ValidationError("Field note requires non-empty title, symptom, and root_cause")
+        if ".." in vendor or "/" in vendor or "\\" in vendor:
+            raise ValidationError("Invalid vendor identifier in field note request")
 
         safe_title = self._sanitizer.sanitize_text(title, field_name="title")
         safe_symptom = self._sanitizer.sanitize_text(symptom, field_name="symptom")
@@ -218,11 +220,15 @@ class FieldDocStore:
             if cmd.strip()
         ]
         norm_vendor = normalize_vendor_key(vendor) or "generic"
+        safe_vendor = re.sub(r"[^a-z0-9-]+", "-", norm_vendor).strip("-")[:32] or "generic"
 
         now_stamp = datetime.now(UTC).strftime("%Y-%m-%d")
         slug = re.sub(r"[^a-z0-9]+", "-", safe_title.lower()).strip("-")[:48] or "note"
         self._notes_dir.mkdir(parents=True, exist_ok=True)
-        note_file = self._notes_dir / f"{now_stamp}_{norm_vendor}_{slug}.md"
+        notes_root = self._notes_dir.resolve()
+        note_file = self._notes_dir / f"{now_stamp}_{safe_vendor}_{slug}.md"
+        if not note_file.resolve().is_relative_to(notes_root):
+            raise ValidationError("Refused to write field note outside notes directory")
         tag_str = ", ".join(tags or []) or "field-incident"
         body_lines = [
             f"# {safe_title}",

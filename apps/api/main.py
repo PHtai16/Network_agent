@@ -122,6 +122,14 @@ def _paginate(items: list[Any], *, limit: int | None, offset: int) -> list[Any]:
     return items
 
 
+_SECURITY_HEADERS: dict[str, str] = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "default-src 'self'",
+}
+
+
 class _SlidingWindowRateLimiter:
     """Thread-safe 60-second sliding-window in-memory rate limiter per client key."""
 
@@ -244,7 +252,7 @@ def create_app(
                                 "error": "UNAUTHORIZED",
                                 "message": "Missing or invalid Bearer token",
                             },
-                            headers={"X-Correlation-Id": cid},
+                            headers={**_SECURITY_HEADERS, "X-Correlation-Id": cid},
                         )
 
                 client_key = request.client.host if request.client else "local"
@@ -257,6 +265,7 @@ def create_app(
                             "message": "API rate limit exceeded",
                         },
                         headers={
+                            **_SECURITY_HEADERS,
                             "Retry-After": str(retry_after),
                             "X-Correlation-Id": cid,
                         },
@@ -264,6 +273,8 @@ def create_app(
 
             response = await call_next(request)
             response.headers["X-Correlation-Id"] = cid
+            for header_name, header_val in _SECURITY_HEADERS.items():
+                response.headers.setdefault(header_name, header_val)
             return response
 
     @app.get("/api/v1/health", response_model=HealthResponse)

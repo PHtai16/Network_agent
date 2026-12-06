@@ -1,0 +1,168 @@
+vendor: peplink
+display_name: Peplink Balance / MAX / SD Switch & InControl 2 (Firmware 8.x)
+wave: 2
+driver_status: NOT_IMPLEMENTED
+os_families:
+  - Peplink Firmware 8.x
+  - Peplink SD Switch / InControl 2
+commit_model: >-
+  Peplink configuration changes are written through Web Admin (Upload .conf plus two-step Apply
+  Changes) or pushed centrally from InControl 2 (OAuth2 REST API). The SSH CLI on TCP port 8822 is
+  status-oriented and lacks interactive VLAN/routing/firewall configuration syntax.
+save_commands:
+  - "Web Admin: System > Configuration > Download (.conf) before edits, then Apply Changes"
+  - "InControl 2: Automatic timestamped configuration backup on group push"
+safe_rollback_mechanism: >-
+  Download active .conf from Web Admin System > Configuration prior to edits so you can re-upload
+  and Apply Changes, or restore a previous timestamped revision from InControl 2 Configuration Backups.
+management_lockout_warnings:
+  - "NON-STANDARD READ-ONLY SSH CLI: Peplink SSH listens on TCP port 8822 by default and provides read-only 'get'/'support' diagnostics plus limited maintenance commands—never expect Cisco/MikroTik config-write CLI."
+  - "CRITICAL COMMAND HAZARD: Never execute 'system clionly' via SSH unless intentionally disabling Web Admin HTTP/HTTPS access."
+  - "INCONTROL 2 CLOUD DRIFT: Devices and Peplink SD Switches managed by InControl 2 may have local Web Admin changes overwritten by centralized IC2 templates."
+unresolved_caveats:
+  - Minor Firmware 8.1 through 8.5 models expose slightly different SpeedFusion/PepVPN menu names and sub-command outputs in the per-firmware CLI SSH Command Reference PDF.
+topics:
+  - topic_id: commit_rollback_backup
+    title: Peplink Web Admin Backup, Apply Changes & InControl 2 Revisions
+    category: commit_rollback
+    skill_ids:
+      - network-deployment
+      - incident-investigation
+    os_family: Peplink Firmware 8.x
+    firmware_scope: Firmware 8.x
+    summary: >-
+      Back up active .conf locally via Web Admin before configuration updates, commit with two-step
+      Apply Changes, or recover from InControl 2 historical configuration revisions.
+    cli_template: |
+      # Connect over diagnostic SSH (port 8822) to capture baseline state before Web Admin changes:
+      get system
+      get uptime
+      get wan
+      get ha
+    verification_commands:
+      - get system
+      - get eventlog 50
+    rollback_commands:
+      - "Web Admin: System > Configuration > Upload saved .conf > Apply Changes"
+    warnings:
+      - Always download the active .conf file from System > Configuration before modifying WAN or SpeedFusion policies.
+    citations:
+      - title: Peplink Firmware Downloads and User Manuals
+        url: https://www.peplink.com/support/downloads/
+
+  - topic_id: cli_ssh_readonly
+    title: Peplink CLI SSH on Port 8822 Boundaries & Maintenance Warnings
+    category: triage
+    skill_ids:
+      - incident-investigation
+    os_family: Peplink Firmware 8.x
+    firmware_scope: Firmware 8.x
+    summary: >-
+      Inspect WAN, PepVPN, client tables, sessions, CPU load, and cellular health via SSH port 8822
+      while blocking state-changing system commands.
+    cli_template: |
+      # ssh <ADMIN_USER>@<ROUTER_IP> -p 8822
+      get system
+      get uptime
+      get cpuload
+      get wan
+      get pepvpn
+      get clientlist
+      get session
+      get cellular-operator
+      support arp
+      support cellular-mdstatus
+    verification_commands:
+      - get wan
+      - get pepvpn
+    rollback_commands:
+      - "None required for read-only 'get' and 'support' inspection commands"
+    warnings:
+      - Do not run 'system clionly', 'system restore', 'system reboot', or 'support cellular-mdreset' during read-only triage.
+    citations:
+      - title: Peplink CLI SSH Command Reference Downloads
+        url: https://www.peplink.com/support/downloads/
+
+  - topic_id: lan_vlan_sd_switch
+    title: Peplink Balance/MAX LAN Defaults & SD Switch IC2 Management
+    category: vlan_l2
+    skill_ids:
+      - network-deployment
+    os_family: Peplink Firmware 8.x / SD Switch
+    firmware_scope: Firmware 8.x
+    summary: >-
+      Manage LAN/VLAN interfaces through Web Admin on Balance (default 192.168.1.1) or MAX (default
+      192.168.50.1) and verify InControl 2 ownership on Peplink SD Switches.
+    cli_template: |
+      # Verify local client visibility and ARP mappings via diagnostic SSH (port 8822):
+      get clientlist
+      support arp
+      get ha
+    verification_commands:
+      - get clientlist
+      - support arp
+    rollback_commands:
+      - "Restore pre-change .conf in Web Admin System > Configuration or IC2 Configuration Backups"
+    warnings:
+      - Once Peplink SD Switches join InControl 2, port and VLAN assignments are controlled centrally by IC2 templates.
+    citations:
+      - title: Peplink Balance, MAX, and SD Switch Documentation Portal
+        url: https://www.peplink.com/support/downloads/
+
+  - topic_id: multi_wan_speedfusion
+    title: Multi-WAN Health & SpeedFusion / PepVPN Monitoring
+    category: wan_vpn
+    skill_ids:
+      - incident-investigation
+      - network-deployment
+    os_family: Peplink Firmware 8.x
+    firmware_scope: Firmware 8.x
+    summary: >-
+      Monitor SpeedFusion bonding, WAN smoothing, and cellular/wired failover health using read-only
+      bandwidth and tunnel status queries.
+    cli_template: |
+      get wan
+      get pepvpn
+      get bandwidth transferred
+      get bandwidth aggregated
+      get bandwidth wan 0
+      get bandwidth daily
+      get bandwidth monthly
+    verification_commands:
+      - get wan
+      - get pepvpn
+      - get bandwidth aggregated
+    rollback_commands:
+      - "Revert SpeedFusion profile changes in Web Admin Network > SpeedFusion or IC2 VPN Configurator"
+    warnings:
+      - Check cellular modem status with 'support cellular-mdstatus' before scheduling failover maintenance.
+    citations:
+      - title: Peplink Firmware 8.x Multi-WAN and SpeedFusion Guides
+        url: https://www.peplink.com/support/downloads/
+
+  - topic_id: incontrol2_rest_api
+    title: InControl 2 OAuth2 REST API Fleet Monitoring & Provisioning
+    category: automation_api
+    skill_ids:
+      - network-deployment
+    os_family: Peplink InControl 2
+    firmware_scope: InControl 2 REST API
+    summary: >-
+      Query organization device health, GPS, WAN metrics, and SpeedFusion tunnel state or push fleet
+      templates centrally using OAuth2 tokens from the InControl 2 API.
+    cli_template: |
+      # Example InControl 2 OAuth2 API request structure (store <IC2_OAUTH_TOKEN> in Credential Vault):
+      # GET https://api.ic.peplink.com/api/...
+      # Authorization: Bearer <IC2_OAUTH_TOKEN>
+      get system
+      get eventlog 25
+    verification_commands:
+      - get system
+      - get eventlog 25
+    rollback_commands:
+      - "InControl 2: Restore organization/device revision from Configuration Backups"
+    warnings:
+      - Never embed real OAuth2 organization tokens inside scripts, YAML packs, or field notes.
+    citations:
+      - title: Peplink InControl 2 API Portal
+        url: https://api.ic.peplink.com/

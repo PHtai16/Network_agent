@@ -6,6 +6,7 @@ import json
 import logging
 import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import IO, Any, BinaryIO
 
 from pydantic import BaseModel, Field
@@ -477,6 +478,27 @@ class NEAMCPServer:
             err["data"] = data
         return {"jsonrpc": JSONRPC_VERSION, "id": req_id, "error": err}
 
+    def _assert_mcp_file_path(self, raw_path: str | None, *, field_name: str) -> str | None:
+        """Restrict MCP file path arguments strictly to runtime_dir, project_root, or cwd."""
+        if raw_path is None:
+            return None
+        target = Path(raw_path).resolve()
+        allowed_roots = (
+            self._container.settings.runtime_dir.resolve(),
+            self._container.project_root.resolve(),
+            Path.cwd().resolve(),
+        )
+        if not any(target.is_relative_to(root) for root in allowed_roots):
+            self._guard.record_invocation(
+                tool_name=field_name,
+                outcome="denied",
+                details={"reason": "path_outside_allowed_roots"},
+            )
+            raise MCPPolicyError(
+                f"MCP path argument '{field_name}' escapes allowed workspace/runtime roots"
+            )
+        return str(target)
+
     def _register(
         self,
         *,
@@ -652,8 +674,10 @@ class NEAMCPServer:
             handler=lambda a: self._container.field_ops.diff_configs(
                 left_text=a.get("left_text"),
                 right_text=a.get("right_text"),
-                left_path=a.get("left_path"),
-                right_path=a.get("right_path"),
+                left_path=self._assert_mcp_file_path(a.get("left_path"), field_name="left_path"),
+                right_path=self._assert_mcp_file_path(
+                    a.get("right_path"), field_name="right_path"
+                ),
                 label_left=a["label_left"],
                 label_right=a["label_right"],
             ),
@@ -667,7 +691,9 @@ class NEAMCPServer:
             handler=lambda a: self._container.field_ops.stage_config(
                 a["device_name"],
                 commands=a.get("commands"),
-                config_file=a.get("config_file"),
+                config_file=self._assert_mcp_file_path(
+                    a.get("config_file"), field_name="config_file"
+                ),
                 current_config=a.get("current_config"),
                 verify_commands=a.get("verify_commands"),
                 description=a["description"],
@@ -696,7 +722,7 @@ class NEAMCPServer:
             description="Stage a multi-floor YAML deployment manifest in topological DAG order.",
             args_model=_StageBatchPlanArgs,
             handler=lambda a: self._container.field_ops.stage_batch_plan(
-                a["manifest_path"]
+                self._assert_mcp_file_path(a["manifest_path"], field_name="manifest_path") or ""
             ).model_dump(mode="json"),
         )
         self._register(

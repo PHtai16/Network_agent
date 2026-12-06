@@ -1,4 +1,4 @@
-"""Structured 8-vendor CLI configuration reference loader and idempotent KB seeder."""
+"""Structured 10-vendor CLI configuration reference loader and idempotent KB seeder."""
 
 from __future__ import annotations
 
@@ -26,6 +26,8 @@ CANONICAL_VENDOR_ORDER: tuple[str, ...] = (
     "aruba",
     "tp-link",
     "ruijie",
+    "h3c",
+    "peplink",
 )
 
 _VENDOR_ALIASES: dict[str, str] = {
@@ -56,6 +58,14 @@ _VENDOR_ALIASES: dict[str, str] = {
     "jetstream": "tp-link",
     "ruijie": "ruijie",
     "rgos": "ruijie",
+    "h3c": "h3c",
+    "comware": "h3c",
+    "comware-v7": "h3c",
+    "comware-v9": "h3c",
+    "peplink": "peplink",
+    "pepwave": "peplink",
+    "speedfusion": "peplink",
+    "incontrol2": "peplink",
 }
 
 _ALLOWED_OFFICIAL_PORTALS: tuple[str, ...] = (
@@ -67,6 +77,9 @@ _ALLOWED_OFFICIAL_PORTALS: tuple[str, ...] = (
     "https://www.arubanetworks.com/techdocs/",
     "https://www.tp-link.com/support/",
     "https://www.ruijienetworks.com/support/",
+    "https://www.h3c.com/en/Support/Resource_Center/Technical_Documents",
+    "https://www.peplink.com/support/",
+    "https://api.ic.peplink.com/",
 )
 
 

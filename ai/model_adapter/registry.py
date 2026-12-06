@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import time
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -21,6 +23,35 @@ from security.credentials.vault import CredentialVaultService
 from security.redaction.redactor import SecretRedactor
 
 logger = logging.getLogger(__name__)
+
+
+_BLOCKED_METADATA_HOSTS: frozenset[str] = frozenset(
+    {
+        "metadata.google.internal",
+        "metadata.goog",
+        "169.254.169.254",
+    }
+)
+
+
+def _validate_provider_base_url(base_url: str) -> None:
+    """Reject non-HTTP(S) schemes and link-local/metadata SSRF endpoints."""
+    parsed = urlparse(base_url.strip())
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+        raise ValidationError(
+            f"AI provider base_url must use http:// or https:// with a valid host: {base_url}"
+        )
+    host = parsed.hostname.strip().lower()
+    if host in _BLOCKED_METADATA_HOSTS:
+        raise ValidationError(f"AI provider base_url targets blocked metadata host: {host}")
+    try:
+        ip_obj = ipaddress.ip_address(host)
+    except ValueError:
+        return
+    if ip_obj.is_link_local or ip_obj.is_unspecified or ip_obj.is_multicast:
+        raise ValidationError(
+            f"AI provider base_url targets forbidden link-local or unspecified IP: {host}"
+        )
 
 
 class ModelProviderError(NEAError):
@@ -71,6 +102,7 @@ class ModelAdapterRegistry:
         set_default: bool = False,
     ) -> ModelProviderConfig:
         """Register or update a model provider configuration."""
+        _validate_provider_base_url(config.base_url)
         self._providers[config.id] = config
         if set_default or self._default_provider_id is None:
             if config.enabled:
@@ -136,7 +168,11 @@ class ModelAdapterRegistry:
         last_error: ModelProviderError | None = None
         started = time.monotonic()
 
-        with httpx.Client(timeout=cfg.timeout_seconds, transport=self._transport) as client:
+        with httpx.Client(
+            timeout=cfg.timeout_seconds,
+            transport=self._transport,
+            follow_redirects=False,
+        ) as client:
             for attempt in range(1, max_attempts + 1):
                 try:
                     resp = client.post(endpoint, headers=headers, json=body)

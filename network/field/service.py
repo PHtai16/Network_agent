@@ -9,7 +9,7 @@ import json
 import logging
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from core.exceptions import (
     ApprovalInvalidatedError,
     ApprovalRequiredError,
+    AuthorizationError,
     NotFoundError,
     ValidationError,
 )
@@ -305,6 +306,9 @@ def _default_transport_builder(config: ConnectionConfig) -> DeviceTransport:
     return SshTransport(config)
 
 
+_MAX_CONFIG_FILE_BYTES = 2_000_000
+
+
 class FieldOperationsService:
     """Shared Layer 3 service powering NEA Field MCP Server and Offline CLI `nea`."""
 
@@ -320,6 +324,7 @@ class FieldOperationsService:
         session_manager: ConnectionSessionManager,
         audit_service: AuditLogService | None = None,
         transport_factory: Callable[[ConnectionConfig], DeviceTransport] | None = None,
+        allowed_file_roots: Sequence[Path] | None = None,
     ) -> None:
         self._runtime_dir = runtime_dir
         self._inventory = inventory
@@ -330,6 +335,11 @@ class FieldOperationsService:
         self._sessions = session_manager
         self._audit = audit_service
         self._transport_factory = transport_factory or _default_transport_builder
+        self._allowed_file_roots: tuple[Path, ...] | None = (
+            tuple(r.resolve() for r in allowed_file_roots)
+            if allowed_file_roots is not None
+            else None
+        )
         self._guard = ReadOnlyCommandGuard()
         self._lockout = AntiLockoutAnalyzer()
         self._jump = SshJumpExecutor(redactor=redactor, guard=self._guard)
@@ -625,10 +635,10 @@ class FieldOperationsService:
     ) -> dict[str, Any]:
         """Compute redacted unified diff and SHA-256 digest between two configs or files."""
         src_left = (
-            Path(left_path).read_text(encoding="utf-8") if left_path else (left_text or "")
+            self._read_safe_text_file(left_path) if left_path else (left_text or "")
         )
         src_right = (
-            Path(right_path).read_text(encoding="utf-8") if right_path else (right_text or "")
+            self._read_safe_text_file(right_path) if right_path else (right_text or "")
         )
         safe_left = self._redactor.redact_text(src_left)
         safe_right = self._redactor.redact_text(src_right)
@@ -662,7 +672,12 @@ class FieldOperationsService:
         dev = self._inventory.get_device(device_name)
         lines: list[str] = []
         if config_file is not None:
-            raw_text = Path(config_file).read_text(encoding="utf-8")
+            raw_text = self._read_safe_text_file(
+                config_file,
+                extra_allowed_roots=(Path(config_file).resolve().parent,)
+                if self._allowed_file_roots is None
+                else (),
+            )
             lines = [ln.rstrip() for ln in raw_text.splitlines() if ln.strip()]
         elif commands:
             lines = [ln.rstrip() for ln in commands if ln.strip()]
@@ -862,7 +877,7 @@ class FieldOperationsService:
         mpath = Path(manifest_path).resolve()
         if not mpath.is_file():
             raise NotFoundError(f"Deployment manifest not found: {mpath}")
-        raw = yaml.safe_load(mpath.read_text(encoding="utf-8"))
+        raw = yaml.safe_load(self._read_safe_text_file(mpath))
         manifest = BatchDeployManifest.model_validate(raw)
 
         nodes = [
@@ -878,6 +893,7 @@ class FieldOperationsService:
         graph = DependencyGraph(nodes)
         ordered_ids = [n.task_id for n in graph.topological_order()]
         steps_by_id = {step.step_id: step for step in manifest.steps}
+        manifest_dir = mpath.parent.resolve()
 
         staged_changes: list[StagedChangeRecord] = []
         for sid in ordered_ids:
@@ -885,7 +901,15 @@ class FieldOperationsService:
             cfg_path: Path | None = None
             if step.config_file:
                 candidate = Path(step.config_file)
-                cfg_path = candidate if candidate.is_absolute() else (mpath.parent / candidate)
+                resolved_cfg = (
+                    candidate if candidate.is_absolute() else (manifest_dir / candidate)
+                ).resolve()
+                if not resolved_cfg.is_relative_to(manifest_dir):
+                    raise AuthorizationError(
+                        f"Manifest step '{sid}' config_file escapes manifest directory: "
+                        f"{step.config_file}"
+                    )
+                cfg_path = resolved_cfg
             staged = self.stage_config(
                 step.device_name,
                 commands=step.commands or None,
@@ -1206,6 +1230,27 @@ class FieldOperationsService:
             record.model_dump_json(indent=2),
             encoding="utf-8",
         )
+
+    def _read_safe_text_file(
+        self,
+        raw_path: Path | str,
+        *,
+        extra_allowed_roots: Sequence[Path] = (),
+    ) -> str:
+        target = Path(raw_path).resolve()
+        if self._allowed_file_roots is not None:
+            roots = (*self._allowed_file_roots, *(r.resolve() for r in extra_allowed_roots))
+            if not any(target.is_relative_to(root) for root in roots):
+                raise AuthorizationError(
+                    f"File path '{raw_path}' escapes allowed NEA file roots"
+                )
+        if not target.is_file():
+            raise NotFoundError(f"Referenced config file not found: {target}")
+        if target.stat().st_size > _MAX_CONFIG_FILE_BYTES:
+            raise ValidationError(
+                f"Config file exceeds {_MAX_CONFIG_FILE_BYTES} byte safety limit: {target.name}"
+            )
+        return target.read_text(encoding="utf-8")
 
     def _load_staged(self, change_id: str) -> StagedChangeRecord:
         path = self._staged_dir / f"{change_id}.json"

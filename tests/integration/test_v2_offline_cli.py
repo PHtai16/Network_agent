@@ -107,7 +107,8 @@ def test_offline_cli_check_devices_triage_backup_bootstrap_deploy_and_docs(
     captured = capsys.readouterr()  # type: ignore[attr-defined]
     chk = json.loads(captured.out.strip().splitlines()[-1])
     assert chk["status"] == "ok"
-    assert chk["field_handbooks"] == 9
+    assert chk["vendor_doc_packs"] == 10
+    assert chk["field_handbooks"] == 11
     assert chk["libraries"]["netmiko"] is not None
     assert chk["libraries"]["paramiko"] is not None
     assert chk["libraries"]["ncclient"] is not None

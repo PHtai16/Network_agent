@@ -168,3 +168,41 @@ handbooks:
       - lacp_svi_dhcp_relay
       - ssh_hardening
     official_portal: https://www.tp-link.com/support/
+
+  - id: h3c-comware
+    vendor: h3c
+    display_name: H3C Comware V7 & V9 (Switches / MSR Routers)
+    file: h3c-comware.md
+    wave: 2
+    driver_status: NOT_IMPLEMENTED
+    os_families:
+      - H3C Comware V7
+      - H3C Comware V9
+    topics:
+      - commit_archive_replace
+      - scheduler_reboot_delay
+      - vlan_trunk_permit
+      - bridge_aggregation_lacp
+      - stp_bpdu_poe
+      - dhcp_ospf_nat
+      - ssh_rbac_manage
+      - display_triage
+    official_portal: https://www.h3c.com/en/Support/Resource_Center/Technical_Documents
+
+  - id: peplink-firmware8
+    vendor: peplink
+    display_name: Peplink Balance / MAX / SD Switch & InControl 2
+    file: peplink-firmware8.md
+    wave: 2
+    driver_status: NOT_IMPLEMENTED
+    os_families:
+      - Peplink Firmware 8.x
+      - Peplink SD Switch / InControl 2
+    topics:
+      - ssh_port_8822_readonly
+      - web_admin_conf_backup
+      - incontrol2_oauth2_api
+      - speedfusion_pepvpn
+      - sd_switch_cloud_drift
+      - get_support_triage
+    official_portal: https://www.peplink.com/support/downloads/

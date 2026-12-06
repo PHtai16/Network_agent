@@ -184,6 +184,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_ui.add_argument("--host", default=None)
     p_ui.add_argument("--port", type=int, default=None)
 
+    # nea train
+    p_train = sub.add_parser(
+        "train",
+        parents=[common],
+        help="Run offline scenario simulation and bounded learning cycle",
+    )
+    p_train.add_argument("--vendor", default="all", help="Vendor key or 'all'")
+    p_train.add_argument("--count", type=int, default=10, help="Scenarios to run (1-100)")
+    p_train.add_argument("--max-rounds", type=int, default=2, help="Learning rounds (1-5)")
+    p_train.add_argument(
+        "--export-drafts",
+        action="store_true",
+        help="Synthesize draft SKILL.md files for existing VERIFIED workflows",
+    )
+    p_train.add_argument(
+        "--no-record",
+        action="store_true",
+        help="Run simulation without writing candidate items to KnowledgeDB",
+    )
+    p_train.add_argument("--json", action="store_true", dest="as_json")
+
     return parser
 
 
@@ -316,6 +337,9 @@ def main(
 
         if args.command == "docs":
             return _handle_docs_cli(args, container)
+
+        if args.command == "train":
+            return _handle_train_cli(args, container)
     finally:
         container.shutdown()
 
@@ -605,6 +629,38 @@ def _handle_docs_cli(args: argparse.Namespace, container: AppContainer) -> int:
             )
         return 0
     return 1
+
+
+def _handle_train_cli(args: argparse.Namespace, container: AppContainer) -> int:
+    from ai.training import build_training_loop
+
+    loop, _, _ = build_training_loop(container)
+    report = loop.run_cycle(
+        vendor=args.vendor,
+        count=args.count,
+        max_rounds=args.max_rounds,
+        record_workflows=not args.no_record,
+        export_verified_drafts=args.export_drafts,
+    )
+    if args.as_json:
+        print(report.model_dump_json(indent=2))
+    else:
+        table = Table(
+            title=(
+                f"Offline Training Cycle (Rounds={report.rounds_executed}, "
+                f"Pass={report.passed_count}/{report.scenarios_run}, "
+                f"AvgScore={report.average_score})"
+            )
+        )
+        table.add_column("Scenario")
+        table.add_column("Vendor")
+        table.add_column("Wave")
+        table.add_column("Passed")
+        table.add_column("Score")
+        for r in report.reports:
+            table.add_row(r.scenario_id, r.vendor, str(r.wave), str(r.passed), str(r.score))
+        console.print(table)
+    return 0 if report.failed_count == 0 else 2
 
 
 if __name__ == "__main__":

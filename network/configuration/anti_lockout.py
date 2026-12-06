@@ -37,6 +37,14 @@ _VENDOR_SAFETY_MECHANISMS: dict[str, str] = {
     "tp-link": (
         "Verify standalone vs Omada Controller ownership and maintain OOB console before edits."
     ),
+    "h3c": (
+        "Enable 'archive configuration' and arm 'scheduler reboot delay 10' before edits; "
+        "revert via 'configuration replace file' or cancel with 'undo scheduler reboot'."
+    ),
+    "peplink": (
+        "Download .conf via Web Admin System > Configuration before changes; "
+        "check InControl 2 group policy lock to avoid cloud overwrite."
+    ),
 }
 
 

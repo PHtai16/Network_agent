@@ -24,7 +24,8 @@ Tài liệu này theo dõi quá trình chuyển đổi Network Engineer Agent sa
 | `V2.3` | Bộ 9 sổ tay hãng tại `references/vendors/`, `INDEX.yaml`, ghi chú thực địa và `FieldDocStore` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `8e585d2` |
 | `V2.4` | `AntiLockoutAnalyzer`, `ConfigurationEngine` động, `FieldOperationsService` DAG và Field MCP Server | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `339c3f5` |
 | `V2.5` | Offline Field CLI `nea` gồm `ports`, `devices`, `triage`, `backup`, `bootstrap`, `deploy`, `docs`, `ui` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `4c2b51a` |
-| `V2.6` | Antigravity Plugin `plugin/nea-network/`, script cài đặt, bộ mẫu Camera nhiều tầng và Lab Guide | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (V2.6) |
+| `V2.6` | Antigravity Plugin `plugin/nea-network/`, script cài đặt, bộ mẫu Camera nhiều tầng và Lab Guide | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `1922e6a` |
+| `V2.7` | Security hardening biên file/URL/CLI, nạp tài liệu H3C & Peplink, và vòng lặp huấn luyện offline `ai/training/` | `DONE` | `OFFLINE_INTEGRATION_VERIFIED` | `main` (V2.7) |
 
 ## 3. Ma trận Hỗ trợ Hãng và Hệ điều hành
 
@@ -39,6 +40,8 @@ Tài liệu này theo dõi quá trình chuyển đổi Network Engineer Agent sa
 | HPE Aruba AOS-CX / AOS-S | `aruba-cx-s.md` Đã nạp | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
 | Ruijie RGOS / EG | `ruijie-rgos.md` Đã nạp | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
 | TP-Link Omada / JetStream | `tplink-omada-jetstream.md` Đã nạp | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
+| H3C Comware V7 / V9 | `h3c-comware.md` Đã nạp | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
+| Peplink Balance / MAX / IC2 | `peplink-firmware8.md` Đã nạp | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | `PENDING` | `PENDING` |
 
 ## 4. Trạng thái Tái sử dụng các Module V1
 
@@ -48,4 +51,4 @@ Tài liệu này theo dõi quá trình chuyển đổi Network Engineer Agent sa
 ## 5. Giới hạn Hiện tại
 
 - Chưa có kết nối thiết bị vật lý hay VM/simulator đang chạy sẵn trên máy khi kiểm thử offline; mọi bài test kết nối thật cần chạy lại theo [docs/LAB_VERIFICATION_GUIDE.md](LAB_VERIFICATION_GUIDE.md) sau khi hoàn tất.
-- Năm hãng Wave 2 giữ trạng thái `NOT_IMPLEMENTED` cho tới khi viết đủ Device Driver và kiểm chứng cú pháp thực tế.
+- Bảy hãng Wave 2 giữ trạng thái `NOT_IMPLEMENTED` cho tới khi viết đủ Device Driver và kiểm chứng cú pháp thực tế.

@@ -126,6 +126,20 @@ def identify_vendor_from_output(output: str) -> DeviceIdentity:
             confidence=0.75,
             matched_signals=["tplink-banner"],
         )
+    if "h3c" in lower or "comware" in lower:
+        return DeviceIdentity(
+            vendor="h3c",
+            os_family="Comware",
+            confidence=0.75,
+            matched_signals=["h3c-comware-banner"],
+        )
+    if "peplink" in lower or "pepwave" in lower:
+        return DeviceIdentity(
+            vendor="peplink",
+            os_family="Firmware 8",
+            confidence=0.75,
+            matched_signals=["peplink-banner"],
+        )
     return DeviceIdentity(vendor="unknown", confidence=0.0)
 
 
@@ -290,6 +304,14 @@ def build_default_registries() -> tuple[DriverRegistry, CapabilityRegistry]:
         "huawei": ("VRP Wave 2 placeholder", [TransportType.SSH, TransportType.NETCONF]),
         "ruijie": ("RGOS Wave 2 placeholder", [TransportType.SERIAL, TransportType.SSH]),
         "aruba": ("ArubaOS Wave 2 placeholder", [TransportType.SSH, TransportType.RESTCONF]),
+        "h3c": (
+            "Comware V7/V9 Wave 2 placeholder",
+            [TransportType.SERIAL, TransportType.SSH, TransportType.NETCONF],
+        ),
+        "peplink": (
+            "Balance/MAX read-only SSH (port 8822) & IC2 API Wave 2 placeholder",
+            [TransportType.SSH, TransportType.VENDOR_API],
+        ),
     }
     for vendor_key, (note, protos) in wave2_notes.items():
         cap_reg.register(

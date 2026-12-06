@@ -66,6 +66,17 @@ _FORBIDDEN_EXACT_OR_PREFIXES: tuple[str, ...] = (
     "checkpoint ",
     "diagnose sys kill",
     "diagnose sys flash",
+    "undo ",
+    "reset ",
+    "scheduler ",
+    "configuration replace",
+    "archive configuration",
+    "system reboot",
+    "system restore",
+    "system debugmode",
+    "system clionly",
+    "system backup",
+    "support cellular-mdreset",
 )
 
 _EXACT_SAFE_SETUP: frozenset[str] = frozenset(
@@ -74,6 +85,7 @@ _EXACT_SAFE_SETUP: frozenset[str] = frozenset(
         "terminal width 511",
         "terminal width 0",
         "no page",
+        "screen-length disable",
         "screen-length 0 temporary",
         "set cli screen-length 0",
         "set cli screen-width 511",
@@ -118,6 +130,14 @@ _FORTINET_ALLOW_PREFIXES: tuple[str, ...] = (
     "execute ping-options",
     "execute traceroute",
     "execute traceroute-options",
+)
+
+_PEPLINK_ALLOW_PREFIXES: tuple[str, ...] = (
+    "get",
+    "ping",
+    "traceroute",
+    "support arp",
+    "support cellular-mdstatus",
 )
 
 
@@ -230,14 +250,19 @@ class ReadOnlyCommandGuard:
     def _check_non_mikrotik(raw: str, lower: str, norm_vendor: str) -> CommandGuardResult:
         if norm_vendor in {"cisco", "nxos", "nx-os", "aruba", "ruijie", "tp-link", "juniper"}:
             allowed_prefixes = _CISCO_FAMILY_ALLOW_PREFIXES
-        elif norm_vendor == "huawei":
+        elif norm_vendor in {"huawei", "h3c", "comware"}:
             allowed_prefixes = _HUAWEI_ALLOW_PREFIXES
         elif norm_vendor == "fortinet":
             allowed_prefixes = _FORTINET_ALLOW_PREFIXES
+        elif norm_vendor in {"peplink", "pepwave"}:
+            allowed_prefixes = _PEPLINK_ALLOW_PREFIXES
         else:
             allowed_prefixes = tuple(
                 dict.fromkeys(
-                    _CISCO_FAMILY_ALLOW_PREFIXES + _HUAWEI_ALLOW_PREFIXES + _FORTINET_ALLOW_PREFIXES
+                    _CISCO_FAMILY_ALLOW_PREFIXES
+                    + _HUAWEI_ALLOW_PREFIXES
+                    + _FORTINET_ALLOW_PREFIXES
+                    + _PEPLINK_ALLOW_PREFIXES
                 )
             )
 
