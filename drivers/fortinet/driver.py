@@ -170,10 +170,16 @@ class FortinetDriver(BaseDeviceDriver):
             lower = line.lower()
             if lower.startswith("/interface") or lower.startswith("/ip ") or lower.startswith("/"):
                 errors.append(f"Line {idx}: RouterOS slash syntax '{line}' is invalid on FortiOS")
-            elif (
-                lower == "configure terminal"
-                or lower.startswith("switchport ")
-                or lower.startswith("interface gigabitethernet")
+            elif lower == "configure terminal" or lower.startswith(
+                (
+                    "switchport ",
+                    "interface gigabitethernet",
+                    "interface vlan",
+                    "ip dhcp pool",
+                    "ip route ",
+                    "hostname ",
+                    "vlan ",
+                )
             ):
                 errors.append(f"Line {idx}: Cisco IOS syntax '{line}' is invalid on FortiOS")
             elif lower.startswith("config "):

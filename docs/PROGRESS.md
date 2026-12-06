@@ -58,8 +58,8 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 | Phase 3 | Device Driver Framework | 6 / 6 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `eb45bf0` |
 | Phase 4 | Discovery & Adaptive Investigation | 9 / 9 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `618f9d1` |
 | Phase 5 | Requirement Importer | 6 / 6 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `9f097ef` |
-| Phase 6 | Network Planning, Reconciliation & Topology | 9 / 9 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 6 Verified |
-| Phase 7 | Configuration Engine | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
+| Phase 6 | Network Planning, Reconciliation & Topology | 9 / 9 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | `0c0877c` |
+| Phase 7 | Configuration Engine | 7 / 7 | 100% | DONE | `OFFLINE_INTEGRATION_VERIFIED` | Phase 7 Verified |
 | Phase 8 | Skill Runner, Workflow & Deployment | 0 / 9 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 9 | Validation, Recovery & Skills E2E | 0 / 7 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
 | Phase 10 | Documentation Engine | 0 / 6 | 0% | PENDING | `NOT_IMPLEMENTED` | - |
@@ -161,15 +161,15 @@ Thứ tự ưu tiên khi ra quyết định kỹ thuật: `1. Security` -> `2. D
 **Tiêu chí nghiệm thu Phase 6**: Sinh được thiết kế có cấu trúc kèm Service Profiles, đối soát được sai lệch giữa thiết kế và hiện trạng thực tế, chỉnh sửa và xuất được topology trên GUI mà không gán nhãn xác minh cho kết nối suy đoán. -> **ĐÃ ĐẠT**
 
 ### Phase 7 - Configuration Engine
-- [ ] `P07.01` Xây dựng kho Vendor-specific Configuration Templates tách biệt theo từng hãng, model và phiên bản firmware. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P07.02` Xây dựng Configuration Renderer độc lập với Device Driver để sinh cấu hình từ Device Facts, Model, Firmware, Existing Config, Network Blueprint đã đối soát và Driver Capability. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P07.03` Xây dựng bộ kiểm tra Variable Validation, Business Blueprint Validation và gọi `validate_vendor_syntax()` của Driver theo từng vendor. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P07.04` Xây dựng bộ sinh Configuration Diff dễ đọc giữa cấu hình hiện tại với cấu hình đề xuất kèm Configuration Versioning. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P07.05` Xây dựng Preflight Checks và Dependency Checks chặn cấu hình chưa xác định được thiết bị, chưa đối soát hoặc thiếu capability. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P07.06` Tích hợp Configuration Backup trước thay đổi và xây dựng màn hình Configuration Review trên GUI hiển thị Current, Proposed, Diff, Validation Result, Risk và Approval Status. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
-- [ ] `P07.07` Chạy unit test và mock test chứng minh không nhầm lẫn cú pháp giữa các vendor và không chạm thiết bị thật trong kiểm thử mặc định. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
+- [x] `P07.01` Xây dựng kho Vendor-specific Configuration Templates tách biệt theo từng hãng, model và phiên bản firmware. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `network/configuration/templates.py` sinh cấu hình cho Cisco, MikroTik và Fortinet tách khỏi Device Driver
+- [x] `P07.02` Xây dựng Configuration Renderer độc lập với Device Driver để sinh cấu hình từ Device Facts, Model, Firmware, Existing Config, Network Blueprint đã đối soát và Driver Capability. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `ConfigurationEngineService.render_and_version` tích hợp trong `AppContainer.config_engine`
+- [x] `P07.03` Xây dựng bộ kiểm tra Variable Validation, Business Blueprint Validation và gọi `validate_vendor_syntax()` của Driver theo từng vendor. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: Xác minh cú pháp chéo giữa 3 hãng Cisco, MikroTik, Fortinet đều chặn nhầm lệnh hãng khác
+- [x] `P07.04` Xây dựng bộ sinh Configuration Diff dễ đọc giữa cấu hình hiện tại với cấu hình đề xuất kèm Configuration Versioning. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: Unified diff SHA-256 lưu vào `configuration_versions`, tự vô hiệu hóa token duyệt cũ nếu diff thay đổi
+- [x] `P07.05` Xây dựng Preflight Checks và Dependency Checks chặn cấu hình chưa xác định được thiết bị, chưa đối soát hoặc thiếu capability. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `preflight_check()` chặn thiết bị Wave 2 chưa cài driver hoặc khi còn sai lệch đối soát mở
+- [x] `P07.06` Tích hợp Configuration Backup trước thay đổi và xây dựng màn hình Configuration Review trên GUI hiển thị Current, Proposed, Diff, Validation Result, Risk và Approval Status. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `store_backup()` lọc sạch bí mật trước khi ghi, tab Config Review trên GUI và REST `/configurations*`
+- [x] `P07.07` Chạy unit test và mock test chứng minh không nhầm lẫn cú pháp giữa các vendor và không chạm thiết bị thật trong kiểm thử mặc định. | Trạng thái: `DONE` | Nhãn: `OFFLINE_INTEGRATION_VERIFIED` | Bằng chứng: `tests/integration/test_phase7_configuration_engine.py`, full suite 37/37 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 103 file, `vite build` sạch
 
-**Tiêu chí nghiệm thu Phase 7**: Sinh đúng cấu hình theo capability và Blueprint đã đối soát, có diff rõ ràng, preflight hoạt động chính xác và pass kiểm thử mà không thực thi lên thiết bị thật.
+**Tiêu chí nghiệm thu Phase 7**: Sinh đúng cấu hình theo capability và Blueprint đã đối soát, có diff rõ ràng, preflight hoạt động chính xác và pass kiểm thử mà không thực thi lên thiết bị thật. -> **ĐÃ ĐẠT**
 
 ### Phase 8 - Skill Runner, Workflow & Deployment
 - [ ] `P08.01` Xây dựng **Skill Registry** và **Skill Runner** quản lý manifest chuẩn, phiên bản, kiểm tra schema Pydantic, điều kiện kích hoạt, quyền hạn và gọi điều phối các Shared Network Engines. | Trạng thái: `PENDING` | Nhãn: `NOT_IMPLEMENTED` | Bằng chứng: `-`
@@ -277,7 +277,7 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | MODULE 05 | Network Planner & Service Profiles | Layer 3 | Phase 6 | `OFFLINE_INTEGRATION_VERIFIED` | IPAM, VLAN, Routing, Policy, WAN/PPPoE, Camera/NVR |
 | MODULE 06 | Topology & Reconciliation Engine | Layer 3 | Phase 6 | `OFFLINE_INTEGRATION_VERIFIED` | Expected/Discovered/Verified Topology, Reconciliation, Port Mapping |
 | MODULE 07 | Workflow Engine & Skill Runner | Layer 3 | Phase 1, 8 | `OFFLINE_INTEGRATION_VERIFIED` | Đã chạy nền bền vững 8 trạng thái và khôi phục sau restart; Skill Runner và Dependency Graph mở rộng ở Phase 8 |
-| MODULE 08 | Configuration Engine | Layer 3 | Phase 7 | `NOT_IMPLEMENTED` | Template theo vendor, renderer, diff, Blueprint validation |
+| MODULE 08 | Configuration Engine | Layer 3 | Phase 7 | `OFFLINE_INTEGRATION_VERIFIED` | Template theo hãng Cisco/MikroTik/Fortinet, diff SHA-256, versioning, preflight và backup sạch |
 | MODULE 09 | Deployment Engine | Layer 3 & 4 | Phase 8 | `NOT_IMPLEMENTED` | Thực thi theo dependency qua Policy Engine |
 | MODULE 10 | Human Approval & Security Policy | Layer 3 & 5 | Phase 0, 8 | `NOT_IMPLEMENTED` | Phân cấp duyệt L0-L3, Credential Vault, Authorization |
 | MODULE 11 | Validation Engine | Layer 3 | Phase 9 | `NOT_IMPLEMENTED` | Kiểm thử 6 nhóm sau triển khai và lưu bằng chứng |
@@ -364,9 +364,10 @@ Ngoài tiêu chí từng Phase, hệ thống chỉ đạt nghiệm thu tích h�
 | 2026-12-06 | `P03.01-P03.06` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 3 Device Driver Framework: `BaseDeviceDriver` 13 phương thức tách Config Engine, `DriverRegistry`, `CapabilityRegistry`, Wave 1 Cisco/MikroTik/Fortinet, khung Wave 2 `NOT_IMPLEMENTED`, tài liệu `docs/DRIVER_SDK.md`; tích hợp lũy tiến `Phase 0-3` đạt 30/30 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 75 file | `eb45bf0` |
 | 2026-12-06 | `P04.01-P04.09` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 4 Discovery & Adaptive Investigation: `InventoryService` 3 trạng thái, `MultiHopDiscoveryEngine` đủ 7 cơ chế kiểm soát, `AdaptiveInvestigationEngine` nhánh động cắt tỉa thừa, API `/api/v1/discovery/serial-ports`, `/devices`, `/sessions`, `/hypotheses` và tab Devices & Sessions trên GUI; tích hợp lũy tiến `Phase 0-4` đạt 32/32 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 83 file, `vite build` sạch | `618f9d1` |
 | 2026-12-06 | `P05.01-P05.06` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 5 Requirement Importer: `DocumentImporter` DOCX/PDF/XLSX/CSV/TXT/ảnh không lưu plaintext secrets, `RequirementParser` tách `inferred`/`confirmed`, `Contradiction` & `MissingInfo` detection, API `/requirements*` và tab Requirements trên GUI; tích hợp lũy tiến `Phase 0-5` đạt 34/34 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 89 file, `vite build` sạch | `9f097ef` |
-| 2026-12-06 | `P06.01-P06.09` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 6 Network Planning, Reconciliation & Topology: `IpamPlanner`, `NetworkPlanningService`, hồ sơ Camera/NVR, WAN/PPPoE từ Vault, `TopologyService` tách 3 lớp, `ReconciliationEngine`, API `/planning/blueprint`, `/topology*`, `/reconciliation*` và React Flow UI; tích hợp lũy tiến `Phase 0-6` đạt 36/36 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 98 file, `vite build` sạch | `-` |
+| 2026-12-06 | `P06.01-P06.09` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 6 Network Planning, Reconciliation & Topology: `IpamPlanner`, `NetworkPlanningService`, hồ sơ Camera/NVR, WAN/PPPoE từ Vault, `TopologyService` tách 3 lớp, `ReconciliationEngine`, API `/planning/blueprint`, `/topology*`, `/reconciliation*` và React Flow UI; tích hợp lũy tiến `Phase 0-6` đạt 36/36 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 98 file, `vite build` sạch | `0c0877c` |
+| 2026-12-06 | `P07.01-P07.07` | `OFFLINE_INTEGRATION_VERIFIED` | Hoàn tất Phase 7 Configuration Engine: templates tách khỏi Driver cho Cisco/MikroTik/Fortinet, preflight chặn Wave 2 và drift chưa xử lý, unified diff SHA-256, versioning tự vô hiệu token cũ, backup lọc bí mật, tab Config Review; tích hợp lũy tiến `Phase 0-7` đạt 37/37 PASS, `ruff` 0 lỗi, `mypy` 0 lỗi trên 103 file, `vite build` sạch | `-` |
 
 ### Cảnh báo kỹ thuật và Blockers đang mở
 
 - **Môi trường phần cứng và đóng gói**: Chưa gắn thiết bị vật lý hoặc simulator GNS3/EVE-NG; `rustc` và `cargo` chưa cài trên máy phát triển nên Phase 1 đến Phase 13 ưu tiên chạy Local Web App với FastAPI + React/Vite.
-- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 7 - Configuration Engine** gồm template theo từng hãng Cisco/MikroTik/Fortinet, Configuration Renderer tách khỏi Device Driver, diff, versioning, preflight checks, backup và màn hình Config Review trên GUI.
+- **Ưu tiên thực thi tiếp theo**: Chuyển sang **Phase 8 - Skill Runner, Workflow & Deployment** gồm `SkillRunner`, `DependencyGraph`, `ApprovalService` L0-L3, `DeploymentEngine` qua `PolicyEngine`, `EventBus` WebSocket live status và màn hình Approval/Deployment trên GUI.

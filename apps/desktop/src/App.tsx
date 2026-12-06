@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
   AuditRecord,
+  ConfigBackupDTO,
   DeviceDTO,
   HealthStatus,
   HypothesisRecord,
@@ -8,6 +9,7 @@ import {
   neaApi,
   ProjectSummary,
   ReconciliationReport,
+  RenderedConfigDTO,
   RequirementAnalysis,
   RequirementItem,
   SerialPortInfo,
@@ -18,7 +20,14 @@ import {
 } from "./api/client";
 import { TopologyView } from "./components/TopologyView";
 
-type WorkspaceTab = "workflows" | "devices" | "requirements" | "topology" | "skills" | "audit";
+type WorkspaceTab =
+  | "workflows"
+  | "devices"
+  | "requirements"
+  | "topology"
+  | "configs"
+  | "skills"
+  | "audit";
 
 const NEXT_TRANSITIONS: Record<string, string[]> = {
   PENDING: ["RUNNING", "CANCELLED"],
@@ -54,6 +63,8 @@ export function App() {
   const [topologyGraph, setTopologyGraph] = useState<TopologyGraphView | null>(null);
   const [reconciliation, setReconciliation] = useState<ReconciliationReport | null>(null);
   const [topoFilter, setTopoFilter] = useState("all");
+  const [renderedConfigs, setRenderedConfigs] = useState<RenderedConfigDTO[]>([]);
+  const [configBackups, setConfigBackups] = useState<ConfigBackupDTO[]>([]);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("workflows");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -91,18 +102,21 @@ export function App() {
   const loadProjectData = useCallback(async (projectId: string) => {
     setError(null);
     try {
-      const [wfs, audits, devs, sess, hyps, coms, reqs, analysis, topo, drifts] = await Promise.all([
-        neaApi.listWorkflows(projectId),
-        neaApi.listAudit(projectId),
-        neaApi.listDevices(projectId),
-        neaApi.listSessions(projectId),
-        neaApi.listHypotheses(projectId),
-        neaApi.listSerialPorts(),
-        neaApi.listRequirements(projectId),
-        neaApi.analyzeRequirements(projectId),
-        neaApi.getTopology(projectId),
-        neaApi.listDrifts(projectId),
-      ]);
+      const [wfs, audits, devs, sess, hyps, coms, reqs, analysis, topo, drifts, cfgs, bkps] =
+        await Promise.all([
+          neaApi.listWorkflows(projectId),
+          neaApi.listAudit(projectId),
+          neaApi.listDevices(projectId),
+          neaApi.listSessions(projectId),
+          neaApi.listHypotheses(projectId),
+          neaApi.listSerialPorts(),
+          neaApi.listRequirements(projectId),
+          neaApi.analyzeRequirements(projectId),
+          neaApi.getTopology(projectId),
+          neaApi.listDrifts(projectId),
+          neaApi.listConfigurations(projectId),
+          neaApi.listBackups(projectId),
+        ]);
       setWorkflows(wfs);
       setAuditLogs(audits);
       setDevices(devs);
@@ -113,6 +127,8 @@ export function App() {
       setReqAnalysis(analysis);
       setTopologyGraph(topo);
       setReconciliation(drifts);
+      setRenderedConfigs(cfgs);
+      setConfigBackups(bkps);
       setSelectedWorkflowId((prev) =>
         prev && wfs.some((w) => w.id === prev) ? prev : wfs[0]?.id ?? null
       );
@@ -397,6 +413,13 @@ export function App() {
                 onClick={() => setActiveTab("topology")}
               >
                 Topology &amp; Reconcile ({topologyGraph?.nodes.length ?? 0})
+              </button>
+              <button
+                type="button"
+                className={activeTab === "configs" ? "active" : ""}
+                onClick={() => setActiveTab("configs")}
+              >
+                Config Review ({renderedConfigs.length})
               </button>
               <button
                 type="button"
@@ -741,6 +764,51 @@ export function App() {
                   await loadProjectData(selectedProjectId);
                 }}
               />
+            )}
+
+            {activeTab === "configs" && (
+              <div className="workflows-layout">
+                <div className="workflows-column">
+                  <h3>Versioned Configuration &amp; Unified Diff ({renderedConfigs.length})</h3>
+                  {renderedConfigs.length === 0 ? (
+                    <p className="muted">No proposed configurations rendered yet.</p>
+                  ) : (
+                    <ul className="workflow-list">
+                      {renderedConfigs.map((cfg) => (
+                        <li key={cfg.version_id} className="workflow-card">
+                          <div className="workflow-top">
+                            <strong>
+                              v{cfg.version_number} · {cfg.vendor.toUpperCase()}
+                            </strong>
+                            <span className="state-badge">
+                              Tier {cfg.approval_tier_required} ·{" "}
+                              {cfg.preflight_passed ? "Preflight OK" : "Blocked"}
+                            </span>
+                          </div>
+                          <p className="muted">Hash: {cfg.diff_hash.slice(0, 16)}</p>
+                          <pre className="checkpoint-box">{cfg.diff_text || cfg.rendered_config}</pre>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <div className="events-column">
+                  <h3>Sanitized Backups ({configBackups.length})</h3>
+                  {configBackups.length === 0 ? (
+                    <p className="muted">No pre-change backups captured yet.</p>
+                  ) : (
+                    <ul className="event-list">
+                      {configBackups.map((b) => (
+                        <li key={b.id} className="event-item">
+                          <span className="event-type">{b.backup_kind}</span>
+                          <span>{b.device_id}</span>
+                          <span className="muted">SHA: {b.sha256.slice(0, 16)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
             )}
 
             {activeTab === "skills" && (

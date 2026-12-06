@@ -183,11 +183,17 @@ class MikroTikDriver(BaseDeviceDriver):
         warnings: list[str] = []
         for idx, line in enumerate(cleaned, start=1):
             lower = line.lower()
-            if (
-                lower == "configure terminal"
-                or lower.startswith("switchport ")
-                or lower.startswith("interface gigabitethernet")
-                or lower.startswith("router ospf")
+            if lower == "configure terminal" or lower.startswith(
+                (
+                    "switchport ",
+                    "interface gigabitethernet",
+                    "interface vlan",
+                    "ip dhcp pool",
+                    "ip route ",
+                    "router ospf",
+                    "hostname ",
+                    "vlan ",
+                )
             ):
                 errors.append(
                     f"Line {idx}: Cisco IOS command '{line}' is invalid on MikroTik RouterOS"

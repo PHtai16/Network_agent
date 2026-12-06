@@ -193,6 +193,34 @@ export interface ReconciliationReport {
   ready_for_configuration: boolean;
 }
 
+export interface RenderedConfigDTO {
+  configuration_id: string;
+  version_id: string;
+  project_id: string;
+  device_id: string;
+  vendor: string;
+  version_number: number;
+  rendered_config: string;
+  diff_text: string;
+  diff_hash: string;
+  preflight_passed: boolean;
+  syntax_valid: boolean;
+  syntax_errors: string[];
+  risk_level: string;
+  approval_tier_required: string;
+  created_at: string;
+}
+
+export interface ConfigBackupDTO {
+  id: string;
+  project_id: string;
+  device_id: string;
+  backup_kind: string;
+  storage_path: string;
+  sha256: string;
+  created_at: string;
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     headers: {
@@ -342,4 +370,8 @@ export const neaApi = {
         body: JSON.stringify({ resolution_status: resolutionStatus }),
       }
     ),
+  listConfigurations: (projectId: string) =>
+    requestJson<RenderedConfigDTO[]>(`/api/v1/projects/${projectId}/configurations`),
+  listBackups: (projectId: string) =>
+    requestJson<ConfigBackupDTO[]>(`/api/v1/projects/${projectId}/configurations/backups`),
 };

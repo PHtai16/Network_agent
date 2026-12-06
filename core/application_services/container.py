@@ -18,6 +18,7 @@ from core.skills.registry import SkillRegistry
 from core.workflow.engine import WorkflowService
 from database.session import create_db_engine, create_session_factory
 from drivers.base.registry import build_default_registries
+from network.configuration.service import ConfigurationEngineService
 from network.discovery.engine import MultiHopDiscoveryEngine
 from network.inventory.service import InventoryService
 from network.investigation.engine import AdaptiveInvestigationEngine
@@ -105,6 +106,16 @@ class AppContainer:
             self.session_factory,
             inventory_service=self.inventory_service,
             topology_service=self.topology_service,
+            audit_service=self.audit_service,
+        )
+        self.config_engine = ConfigurationEngineService(
+            self.session_factory,
+            backups_dir=self.settings.backups_dir,
+            driver_registry=self.driver_registry,
+            capability_registry=self.capability_registry,
+            session_manager=self.session_manager,
+            reconciliation_engine=self.reconciliation_engine,
+            redactor=self.redactor,
             audit_service=self.audit_service,
         )
         self.recovered_workflows: list[WorkflowSummaryDTO] = []

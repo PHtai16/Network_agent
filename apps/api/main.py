@@ -37,6 +37,11 @@ from core.exceptions import (
 )
 from core.workflow import WorkflowDetailDTO, WorkflowEventDTO
 from drivers.base.models import DeviceCapabilityProfile
+from network.configuration.models import (
+    ConfigBackupDTO,
+    ConfigRenderRequest,
+    RenderedConfigDTO,
+)
 from network.inventory.service import DeviceDTO, DeviceRegistrationRequest, DiscoveryState
 from network.investigation.engine import HypothesisRecord
 from network.planning.models import NetworkBlueprint, NetworkPlanRequest
@@ -413,6 +418,37 @@ def create_app(
             drift_id=drift_id,
             resolution_status=DriftResolutionStatus(payload.resolution_status),
         )
+
+    @app.post(
+        "/api/v1/projects/{project_id}/configurations/render",
+        response_model=RenderedConfigDTO,
+    )
+    def render_project_configuration(
+        project_id: str,
+        payload: ConfigRenderRequest,
+    ) -> RenderedConfigDTO:
+        scoped_bp = payload.blueprint.model_copy(update={"project_id": project_id})
+        return resolved_container.config_engine.render_and_version(
+            project_id=project_id,
+            device_id=payload.device_id,
+            blueprint=scoped_bp,
+            current_config=payload.current_config,
+            allow_unreconciled=payload.allow_unreconciled,
+        )
+
+    @app.get(
+        "/api/v1/projects/{project_id}/configurations",
+        response_model=list[RenderedConfigDTO],
+    )
+    def list_project_configurations(project_id: str) -> list[RenderedConfigDTO]:
+        return resolved_container.config_engine.list_configurations(project_id)
+
+    @app.get(
+        "/api/v1/projects/{project_id}/configurations/backups",
+        response_model=list[ConfigBackupDTO],
+    )
+    def list_project_backups(project_id: str) -> list[ConfigBackupDTO]:
+        return resolved_container.config_engine.list_backups(project_id)
 
     dist_dir: Path = resolved_container.project_root / "apps" / "desktop" / "dist"
     assets_dir = dist_dir / "assets"
